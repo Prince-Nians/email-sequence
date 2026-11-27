@@ -48,3 +48,5 @@ If you still choose it: use "Import single project" twice (web with root `apps/w
 
 ## Troubleshooting
 - **`Module not found: Can't resolve '@niansmail/shared'` during the web build**: the shared package is compiled into a git-ignored `dist/` folder, and a web-only build never creates it. Fixed in the web `build` script (it runs `pnpm --filter @niansmail/shared build` first). If you override the Build Command in Vercel, keep that step.
+- **`/login` or `/signup` shows "The server could not be reached" (or a protected page shows "We couldn't load this page")**: the web app is up but cannot reach the API. Check `https://<web>/api/v1/health`: a 502 means the API is not deployed, is asleep, or the web project's `API_URL` is missing or wrong (it defaults to `http://localhost:4000`, which only exists on your own machine). Deploy the API first (steps 1-2), set `API_URL` to its public https URL, then redeploy the web project (Vercel applies new environment variables only to new deployments).
+
