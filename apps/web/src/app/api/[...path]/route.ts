@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { API_URL, logApiUnreachable } from '@/lib/api-target';
 
 /**
  * The browser's only way to reach the API. It keeps cookies first-party and is the one place that states the
@@ -10,7 +11,6 @@ import type { NextRequest } from 'next/server';
  */
 export const dynamic = 'force-dynamic';
 
-const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 const SECRET = process.env.PROXY_SECRET;
 const HOPS = Math.max(0, Number(process.env.TRUSTED_PROXY_HOPS ?? 0) || 0);
 
@@ -35,7 +35,8 @@ async function handler(req: NextRequest, ctx: { params: Promise<{ path: string[]
   let upstream: Response;
   try {
     upstream = await fetch(url, { method: req.method, headers, body: hasBody ? await req.arrayBuffer() : undefined, redirect: 'manual', cache: 'no-store' });
-  } catch {
+  } catch (err) {
+    logApiUnreachable('The /api proxy', err); // the browser only gets the generic message below
     return Response.json({ error: { code: 'INTERNAL', message: 'The server could not be reached. Try again in a moment.' } }, { status: 502 });
   }
 

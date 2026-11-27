@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { AcceptInvite } from '@/features/auth/accept-invite';
 import { LogoutButton } from '@/features/auth/logout-button';
 import { getMe } from '@/lib/server-api';
+import { API_URL } from '@/lib/api-target';
 
 export const metadata: Metadata = { title: 'Join a workspace' };
-const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 
 interface Preview { workspaceName: string; role: string; email: string }
 

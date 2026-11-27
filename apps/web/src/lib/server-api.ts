@@ -1,8 +1,7 @@
 import type { MeResponse } from '@niansmail/shared';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
-
-const API_URL = process.env.API_URL ?? 'http://localhost:4000';
+import { API_URL, logApiUnreachable } from './api-target';
 
 /** The API did not answer at all (not deployed, wrong `API_URL`, or down), as opposed to answering with an error. */
 export class ApiUnreachableError extends Error {
@@ -14,7 +13,7 @@ export async function serverApi<T>(path: string): Promise<T | null> {
   const cookie = (await cookies()).toString();
   let res: Response;
   try { res = await fetch(`${API_URL}/api/v1${path}`, { headers: { cookie }, cache: 'no-store' }); }
-  catch { throw new ApiUnreachableError(path); }
+  catch (err) { logApiUnreachable('A server-rendered page', err); throw new ApiUnreachableError(path); }
   if (res.status === 401 || res.status === 404 || res.status === 403) return null;
   if (!res.ok) throw new Error(`API ${path} failed with ${res.status}`);
   return ((await res.json()) as { data: T }).data;
