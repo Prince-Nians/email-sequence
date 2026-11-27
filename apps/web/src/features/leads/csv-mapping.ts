@@ -51,3 +51,17 @@ export function keyFromHeader(h: string): string {
   const k = h.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^[^a-z]+/, '');
   return (k || 'field').slice(0, 40);
 }
+
+export type InferredType = 'text' | 'number' | 'boolean';
+
+/**
+ * Type for a custom field created from a CSV column. Only upgrades from text when every filled cell fits,
+ * so one stray value never breaks the import. Leading zeros (ZIP codes, IDs) and very long digit runs stay text.
+ */
+export function inferFieldType(values: string[]): InferredType {
+  const filled = values.map((v) => v.trim()).filter(Boolean);
+  if (filled.length === 0) return 'text';
+  if (filled.every((v) => /^(true|false)$/i.test(v))) return 'boolean';
+  if (filled.every((v) => /^-?(0|[1-9]\d{0,14})(\.\d{1,10})?$/.test(v))) return 'number';
+  return 'text';
+}

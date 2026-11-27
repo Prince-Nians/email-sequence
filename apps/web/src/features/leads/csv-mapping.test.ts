@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyFromHeader, mapRow, suggestMapping } from './csv-mapping';
+import { inferFieldType, keyFromHeader, mapRow, suggestMapping } from './csv-mapping';
 
 describe('CSV column mapping', () => {
   it('recognizes common header names, custom fields, and maps each target once', () => {
@@ -14,5 +14,14 @@ describe('CSV column mapping', () => {
     expect(keyFromHeader('123 count')).toBe('count');
     expect(keyFromHeader('***')).toBe('field');
     expect(keyFromHeader('x'.repeat(80))).toHaveLength(40);
+  });
+  it('infers a field type only when every filled cell fits', () => {
+    expect(inferFieldType(['12', '40', '', '3.5', '-2'])).toBe('number');
+    expect(inferFieldType(['TRUE', 'false'])).toBe('boolean');
+    expect(inferFieldType(['12', 'many'])).toBe('text');
+    expect(inferFieldType(['01234', '90210'])).toBe('text'); // leading zero: ZIP codes and ids keep their digits
+    expect(inferFieldType(['1234567890123456'])).toBe('text'); // too long to be exact as a number
+    expect(inferFieldType(['', ' '])).toBe('text');
+    expect(inferFieldType(['1,000'])).toBe('text');
   });
 });

@@ -29,7 +29,7 @@ Why the API is better on an always-on host: the rate limiter keeps counts in mem
 
 1. **Database**: create the Postgres database. Migrations run with `pnpm --filter @niansmail/api db:deploy`.
 2. **API** (Render example): Build `pnpm install --frozen-lockfile && pnpm --filter @niansmail/shared build && pnpm --filter @niansmail/api build`; Start `pnpm --filter @niansmail/api db:deploy && node apps/api/dist/main.js`; health check `/api/v1/health`; run **one** instance.
-3. **Web** (Vercel): New Project → import the repo → **Root Directory `apps/web`** → Build Command `cd ../.. && pnpm --filter @niansmail/shared build && pnpm --filter @niansmail/web build` → set the web env vars → Deploy.
+3. **Web** (Vercel): New Project → import the repo → **Root Directory `apps/web`** → leave the Build Command at its default (`pnpm run build`; the web build script builds the shared package first) → set the web env vars → Deploy.
 4. Copy the Vercel URL into the API's `WEB_ORIGIN`, redeploy the API.
 5. Check `https://<web>/api/v1/health`, then sign up, verify the email, create a workspace.
 
@@ -45,3 +45,6 @@ If you still choose it: use "Import single project" twice (web with root `apps/w
 - CSV export streams through a Vercel function and stops at the function's time limit.
 - `MAIL_FROM` must be a verified sender at your provider, or mail is rejected (the API logs the failure and the user-facing request still succeeds).
 - Keep every secret in the host's environment settings, never in the repo.
+
+## Troubleshooting
+- **`Module not found: Can't resolve '@niansmail/shared'` during the web build**: the shared package is compiled into a git-ignored `dist/` folder, and a web-only build never creates it. Fixed in the web `build` script (it runs `pnpm --filter @niansmail/shared build` first). If you override the Build Command in Vercel, keep that step.

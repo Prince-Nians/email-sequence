@@ -31,4 +31,12 @@ describe('filter model', () => {
     expect(describeFilter(null)).toBe('Everyone');
     expect(describeFilter({ type: 'group', op: 'AND', children: [{ type: 'rule', field: 'company', operator: 'contains', value: 'acme' }, { type: 'rule', field: 'phone', operator: 'is_empty' }] })).toBe('Company contains acme and Phone is empty');
   });
+
+  it('words operators to fit the field and uses custom field labels', () => {
+    const custom = [{ key: 'seats', label: 'Seats', type: 'number' as const }];
+    expect(describeFilter({ type: 'rule', field: 'custom.seats', operator: 'gt', value: 20 }, custom)).toBe('Seats is above 20');
+    expect(describeFilter({ type: 'rule', field: 'createdAt', operator: 'lt', value: '2026-01-01' })).toBe('Created is before 2026-01-01');
+    expect(describeFilter({ type: 'rule', field: 'tags', operator: 'contains', value: 'vip' })).toBe('Tags includes vip');
+    expect(describeFilter({ type: 'rule', field: 'status', operator: 'not_equals', value: 'bounced' })).toBe('Status is not bounced');
+  });
 });

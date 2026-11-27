@@ -33,11 +33,36 @@ Auth: cookie `nm_session` (httpOnly, SameSite=Lax, Secure in production) plus re
 | POST | `/invitations/accept` | session+CSRF | `{token}`; the logged-in email must match the invitation |
 | GET | `/dev/outbox` | none; only registered when `ENABLE_DEV_OUTBOX=1` and `NODE_ENV` is development/test | Emails the dev mail transport would have sent |
 
+### Leads (M3) — all under `/workspaces/:id`
+Read endpoints need `lead:read` (every role); writes need `lead:write` (owner, admin, member); export needs `lead:export`; custom-field changes need `workspace:manage`. Mutations need the CSRF header like everything else.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/leads` | Query: `limit` (≤100), `cursor`, `sort` (`createdAt`, `lastActivity`, `email`, `name`, `company`), `dir`, `q` (search name, email, company), `listId`, `segmentId`, `filter` (JSON condition), `total=1` for a count. Keyset pagination: `meta.nextCursor` |
+| GET | `/leads/count` | Same filters, returns `{total}` |
+| GET | `/leads/export` | Streams CSV for the same filters. Cells starting with `= + - @` are prefixed so spreadsheets do not run them. Audited |
+| GET | `/leads/duplicates` | Up to 50 groups of probable duplicates for review: same LinkedIn URL, same phone, or same first and last name at the same company (email is already unique) |
+| POST | `/leads/merge` | `{primaryId, duplicateIds[≤20]}` fills the primary's empty fields, moves tags, lists, notes and history onto it, and deletes the duplicates |
+| POST | `/leads/bulk` | `{selection, action}`; selection is `{ids[≤1000]}` or `{all:true, filter?, q?, listId?}`; actions: `add_tags`, `remove_tags`, `set_status`, `assign_owner`, `add_to_list`, `remove_from_list`, `delete`. Set-based SQL, up to 100,000 rows. Returns `{affected}` |
+| POST | `/leads` | Create. 409 if the email exists; re-adding a deleted lead restores it |
+| GET / PATCH / DELETE | `/leads/:leadId` | Read with notes, activity, lists, owner; partial update (activity records only fields that changed); soft delete |
+| PUT | `/leads/:leadId/tags` | `{tags[]}` replaces the lead's tags |
+| POST | `/leads/:leadId/notes` | `{body}` |
+| GET / DELETE | `/tags`, `/tags/:tagId` | Tags with counts. Tag names are matched ignoring case |
+| GET / POST / PATCH / DELETE | `/lists`, `/lists/:listId` | Fixed groups. Names are unique ignoring case (409) |
+| GET / POST / PATCH / DELETE | `/segments`, `/segments/:segmentId` | Saved filters `{name, filter}`; each listing includes a live `count`. Filters are validated against the field whitelist, operator-per-type table and size/depth limits |
+| GET / POST / DELETE | `/custom-fields`, `/custom-fields/:key` | `{key, label, type: text|number|date|boolean}`. Deleting removes the stored values from every lead |
+| GET / POST | `/imports` | List recent imports; `POST {filename, totalRows (≤100,000), duplicates: skip|fill_empty|overwrite, listId?, tags[], source?}` starts one |
+| POST | `/imports/:importId/batches` | `{batchIndex, rows[≤500]}`. The browser parses the CSV and maps columns, so each row is already keyed by lead field (`email`, `firstName`, …) or `custom.<key>`. Idempotent per `batchIndex`, so a retry never double-counts |
+| POST | `/imports/:importId/complete` | Finalizes counts. `GET /imports/:importId` returns progress and per-row errors |
+
+Filter conditions are the shared DSL (`packages/shared/src/conditions.ts`): rules `{type:'rule', field, operator, value}` and groups `{type:'group', op:'AND'|'OR'|'NOT', children[]}`. Fields are a whitelist (system fields, `tags`, `lists`, and `custom.<key>`).
+
 Access rule for `/workspaces/:id/*`: non-members, malformed ids and unknown workspaces all return the same 404 `Workspace not found.`; members lacking the permission get 403.
 
 ## Planned (by milestone) — see ARCHITECTURE §6
 M2 is implemented (see above). API keys and idempotency keys are still planned.
-M3 `/leads`, `/leads/:id`, `/leads/bulk`, `/imports`, `/segments`, `/tags`, `/custom-fields`.
+M3 is implemented (see above).
 M4 `/mailboxes`, `/mailboxes/:id/test|reconnect|pause`, `/oauth/:provider/start|callback`.
 M5/6 `/campaigns`, `/campaigns/:id/{start,pause,resume,cancel,duplicate,enroll}`, `/workflows/:id/{draft,publish,versions,validate}`, `/executions/:id/timeline`, `/templates`, `/inbox`.
 Webhooks in: `/webhooks/:provider`. M8 `/analytics/*`. M9 `/billing/*`.

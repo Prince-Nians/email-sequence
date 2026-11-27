@@ -42,6 +42,8 @@ async function handler(req: NextRequest, ctx: { params: Promise<{ path: string[]
   const out = new Headers();
   const type = upstream.headers.get('content-type');
   if (type) out.set('content-type', type);
+  const disposition = upstream.headers.get('content-disposition'); // file downloads (CSV export) keep their filename
+  if (disposition) out.set('content-disposition', disposition);
   for (const cookie of upstream.headers.getSetCookie()) out.append('set-cookie', cookie);
   out.set('cache-control', 'no-store');
   return new Response(upstream.body, { status: upstream.status, headers: out });

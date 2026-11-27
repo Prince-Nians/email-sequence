@@ -57,11 +57,26 @@ export function fromCondition(c: Condition | null | undefined): UiGroup {
 
 export const countRules = (c: Condition | null): number => (c === null ? 0 : c.type === 'rule' ? 1 : c.children.reduce((a, k) => a + countRules(k), 0));
 
+const PHRASE: Record<Operator, string> = {
+  equals: 'is', not_equals: 'is not', contains: 'contains', not_contains: 'does not contain', starts_with: 'starts with', ends_with: 'ends with',
+  is_empty: 'is empty', is_not_empty: 'is not empty', in: 'is any of', not_in: 'is none of', gt: 'is above', lt: 'is below',
+};
+
+/** Operator wording that fits the field: dates are "after/before", tags and lists "include". */
+function phrase(op: Operator, kind: string): string {
+  if (kind === 'date' || kind === 'custom_date') return op === 'gt' ? 'is after' : op === 'lt' ? 'is before' : PHRASE[op];
+  if (kind === 'tags' || kind === 'lists') return op === 'contains' ? 'includes' : op === 'not_contains' ? 'does not include' : PHRASE[op];
+  return PHRASE[op];
+}
+
 /** Plain-language summary of a filter, for segment cards. */
 export function describe(c: Condition | null, custom: CustomFieldDef[] = []): string {
   if (!c) return 'Everyone';
   const label = (f: string) => (f.startsWith('custom.') ? custom.find((x) => x.key === f.slice(7))?.label ?? f.slice(7) : FILTER_FIELDS.find((x) => x.key === f)?.label ?? f);
-  if (c.type === 'rule') return `${label(c.field)} ${c.operator.replace(/_/g, ' ')}${VALUELESS_OPERATORS.includes(c.operator) ? '' : ` ${Array.isArray(c.value) ? c.value.join(', ') : String(c.value)}`}`;
+  if (c.type === 'rule') {
+    const value = VALUELESS_OPERATORS.includes(c.operator) ? '' : ` ${Array.isArray(c.value) ? c.value.join(', ') : String(c.value)}`;
+    return `${label(c.field)} ${phrase(c.operator, fieldKind(c.field, custom))}${value}`;
+  }
   const parts = c.children.map((k) => describe(k, custom));
   return c.op === 'NOT' ? `not (${parts.join(' ')})` : parts.join(c.op === 'AND' ? ' and ' : ' or ');
 }

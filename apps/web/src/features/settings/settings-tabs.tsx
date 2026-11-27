@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/cn';
 
-const TABS = [{ href: '/settings/profile', label: 'Profile' }, { href: '/settings/workspace', label: 'Workspace' }, { href: '/settings/team', label: 'Team' }];
+const TABS = [{ href: '/settings/profile', label: 'Profile' }, { href: '/settings/workspace', label: 'Workspace' }, { href: '/settings/team', label: 'Team' }, { href: '/settings/custom-fields', label: 'Custom fields' }];
 
 export function SettingsTabs() {
   const path = usePathname();

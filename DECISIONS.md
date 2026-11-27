@@ -48,6 +48,15 @@ The browser only talks to the web app; `app/api/[...path]/route.ts` forwards to 
 ## D-014 Mail transport — Accepted (dev only)
 There is no real mail provider yet. `DevMailer` logs and keeps messages in memory; `GET /dev/outbox` exposes them; production boot refuses `MAIL_TRANSPORT=dev`. A real transport is required before any non-development deployment.
 
+## D-015 CSV import is parsed in the browser and sent as small mapped batches — Accepted
+The browser parses the file (papaparse), applies the column mapping, and posts batches of up to 500 already-mapped rows. This keeps large uploads out of a single request (serverless body limits), gives live progress and resume, and means the API only ever sees validated, bounded JSON. Batches carry an index and are applied in order, so a retry after a network failure cannot double-count. Trade-off: parsing cost is on the user's machine (fine to 100,000 rows; the cap is 100,000 and 25 MB) and the API cannot re-parse the original file later. Revisit if imports need to run unattended (then upload the file to object storage and parse in a worker).
+
+## D-016 One filter language, two evaluators, kept equal by tests — Accepted
+Filters, segments and (later) workflow conditions are the same JSON DSL in `packages/shared`. The API compiles it to parameterized SQL for lists, counts, bulk actions and exports; the in-memory evaluator runs it against one lead for the workflow engine. A parity suite runs generated conditions through both and fails on any difference, including null handling under NOT. Custom fields carry a type (text, number, date, yes/no) that decides which operators are allowed and how values compare. Import creates number and yes/no fields only when every filled cell fits (leading-zero values such as ZIP codes stay text).
+
+## D-017 Soft delete with restore-on-re-add; names unique ignoring case — Accepted
+Deleting a lead keeps the row (history, ids) and the unique `(workspace_id, email)` stays across deleted rows; adding the same email again restores it instead of creating a second row. Lists and segments cannot share a name that differs only by case, matching how tags already behave. Enforced in the service (a database expression index would not be representable in Prisma without drift); a race between two simultaneous creates could still produce two names differing only by case, which is harmless.
+
 ## Open questions (need owner input — defaults chosen, documented)
 | # | Question | Default assumed |
 |---|---|---|

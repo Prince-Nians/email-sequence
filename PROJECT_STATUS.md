@@ -1,6 +1,6 @@
 # PROJECT_STATUS
 
-Last updated: 2026-11-27
+Last updated: 2026-11-27 (M3 complete)
 
 ## Milestone M1 — Foundation: **complete, with the gaps listed below**
 
@@ -34,7 +34,26 @@ Not done: onboarding wizard (M2), Templates three-pane (M6), Leads/Settings scre
 ## Milestone M2 — Auth, workspaces, onboarding: complete, security-reviewed
 Done and verified: register, login, logout, email verification, forgot and reset password, server sessions with CSRF, `/me`; workspaces (create, switch, rename), members and roles, invitations (create, preview, accept, revoke), tenant isolation. Web: same-origin proxy, protected routes, real login and sign-up, onboarding wizard (3 steps, creates the workspace), workspace switcher, log out, verify banner, Settings (Profile, Workspace, Team), dev mail tray. Independent security review found 11 issues (2 high, 2 medium, 7 low); all fixed with regression tests. Tests: API 45 (stable across repeated runs), shared 17, web 12. Walked through in the browser: sign-up, onboarding, workspace, email verification, invite, second account joining.
 Not done: real mail transport, shared rate limiter, RLS, 2FA, password change and "sign out other devices" in Settings, API keys, notifications, audit-log viewer, dashboard counts (no data until M3+).
-Next: M3 Leads.
+Next: M3 Leads (below).
+
+## Milestone M3 — Leads: complete (one stated gap)
+Done and verified:
+- **API** (`/workspaces/:id/...`, see API_DOCUMENTATION.md): leads CRUD with soft delete and restore-on-re-add, keyset pagination, search (trigram), filters compiled from the shared condition DSL to parameterized SQL, tags, lists, segments (saved filters with live counts), typed custom fields, notes and activity timeline, bulk actions (set-based SQL, up to 100k rows), duplicate detection and merge, streaming CSV export with formula-injection guard, chunked and idempotent CSV import (up to 100,000 rows, batches of 500, resumable).
+- **Web**: Leads table (search, sort, filter builder, select-all-matching, bulk bar, export, add lead), lead profile (details, custom fields, tags, lists, notes, activity, delete), import wizard (upload, column matching with auto-detect and custom-field creation with type inference, options, progress, per-row error report), Lists, Segments, Settings > Custom fields, dashboard lead count and setup checklist.
+- **Tests**: API 78 passed (tenant isolation, role permissions, filter-compiler parity with the in-memory evaluator, import, export, bulk, merge, security regressions); shared 23; web 23. Performance suite (`PERF=1`, 100,000 leads, real Postgres) passed: first page 12 ms, contains-search 77 ms, name search 168 ms (slowest), filters 14-46 ms, sort by name 55 ms, 80k-deep keyset page 3 ms, bulk tag of 25,000 leads 586 ms. All inside the M3 target (p95 < 300 ms); these are medians of repeated runs on a development laptop, not production figures.
+- **Walked through in the browser** (desktop, plus a 375px check for horizontal overflow on every new screen): CSV import end to end (invalid and formula rows reported by row number, re-import updating existing leads), table, numeric custom-field filter, saving and opening a segment, lists (create, duplicate-name error, delete), custom fields (add, delete), profile (edit, note, activity), bulk status change, export headers, dashboard count.
+- Bugs the browser pass found and fixed (each has a test where it was testable): sign-up style forms losing a field when two fields were set in one handler (`useForm.patch`); wrong bulk-status confirmation text; activity log claiming `custom` and `owner` changed when they had not (API change detection, regression test); list and segment names accepted when only the case differed (regression test); CSV download losing its filename through the web proxy; custom fields created by import were always text (now number and yes/no are inferred); raw operator codes in segment summaries.
+- **Deployment fix**: Vercel failed with "Can't resolve @niansmail/shared" because `packages/shared/dist` is git-ignored and Vercel only ran the web build. The web build script now builds the shared package first; verified by deleting `dist` and `.next` and building from scratch.
+
+Not done / not verified:
+- Duplicate detection and merge exist in the API (tested) but have **no screen yet**.
+- Bulk actions on "every lead in a segment" are not supported (select leads on the page, or use a filter).
+- Role-based UI gating (viewer/member hiding write actions) was verified only through API permission tests, not by signing in as those roles.
+- New screens were not checked in dark theme.
+- `lead_consents` and `enrichment_records` (DATABASE_SCHEMA.md) are not built; consent capture arrives with sending (M6).
+- Import is parsed in the browser; a 100,000-row file was exercised in the API performance suite, not through the browser wizard.
+- Vercel, Render and Neon deployment has not been completed; the SMTP transport still has not been tested against a live provider.
+Next: M4 Mailboxes.
 
 ## Open decisions needing owner input
 See DECISIONS.md "Open questions" (warm-up approach, billing/plan limits, unsubscribe scope, re-enrolment, hosting).

@@ -35,7 +35,7 @@ export function BulkBar({ count, selection, meta, path, onDone, onError, segment
         <datalist id="bulk-tags">{meta.tags.map((t) => <option key={t.id} value={t.name} />)}</datalist>
         <Button type="submit" size="sm" variant="secondary" disabled={busy || !tag.trim()}>Add</Button>
       </form>
-      <Select aria-label="Set status" className="h-8 w-40 py-0" value="" disabled={busy} onChange={(e) => e.target.value && run({ type: 'set_status', status: e.target.value }, (c) => `Set ${n(c)} to ${STATUS_LABELS[e.target.value as keyof typeof STATUS_LABELS]}.`)}>
+      <Select aria-label="Set status" className="h-8 w-40 py-0" value="" disabled={busy} onChange={(e) => { const status = e.target.value as keyof typeof STATUS_LABELS; if (status) void run({ type: 'set_status', status }, (c) => `Marked ${n(c)} as ${STATUS_LABELS[status]}.`); }}>
         <option value="">Set status…</option>{LEAD_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
       </Select>
       <Select aria-label="Add to list" className="h-8 w-40 py-0" value="" disabled={busy || meta.lists.length === 0} onChange={(e) => { const l = meta.lists.find((x) => x.id === e.target.value); if (l) void run({ type: 'add_to_list', listId: l.id }, (c) => `Added ${n(c)} to “${l.name}”.`); }}>

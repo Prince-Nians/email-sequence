@@ -203,7 +203,7 @@ export function LeadsTable({ initialListId, initialSegmentId, initialQuery }: { 
       </Card>
 
       <AddLeadDialog open={adding} onClose={() => setAdding(false)} path={path} meta={meta} onCreated={(name) => { setAdding(false); afterChange(`${name} was added.`); }} />
-      <SaveSegmentDialog open={savingSegment} onClose={() => setSavingSegment(false)} path={path} condition={condition} onSaved={(name) => { setSavingSegment(false); setNotice(`Segment “${name}” saved. Pick it from the segment menu any time.`); reloadMeta(); }} />
+      <SaveSegmentDialog open={savingSegment} onClose={() => setSavingSegment(false)} path={path} condition={condition} customFields={meta.customFields} onSaved={(name) => { setSavingSegment(false); setNotice(`Segment “${name}” saved. Pick it from the segment menu any time.`); reloadMeta(); }} />
     </div>
   );
 }

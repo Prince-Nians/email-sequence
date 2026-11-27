@@ -16,8 +16,19 @@ Legend: ✅ implemented in migration, 🔜 planned (milestone).
 | ✅ `audit_logs` | workspace_id, actor_user_id, action, target_type, target_id, metadata JSON, ip, created_at — append-only |
 | 🔜 `notifications`, `activity_logs`, `api_keys`, `idempotency_keys` | M2 |
 
-## Leads (M3)
-`leads`(workspace_id, email lower, UNIQUE(workspace_id,email) where deleted_at null, names, company, title, phone, website, linkedin_url, country, location, industry, company_size, status ENUM, source, owner_id, custom JSONB, search tsvector, last_activity_at), `tags`, `lead_tags`, `custom_field_defs`, `lists`, `list_leads`, `segments`(filter JSON), `lead_notes`, `lead_consents`(channel, basis, source, ts, evidence), `lead_imports`(+rows/errors), `enrichment_records`(provider, field, value, confidence, fetched_at). Indexes: GIN on custom, trigram on name/company/email, btree (workspace_id,status,created_at).
+## Leads (M3) — ✅ implemented (migrations `m3_leads`, `m3_sql_functions`)
+| Table | Key columns / constraints |
+|---|---|
+| ✅ `leads` | workspace_id, email (lower-cased), first/last name, company, job_title, phone, website, linkedin_url, country, location, industry, company_size, status ENUM(new, contacted, replied, interested, not_interested, bounced, unsubscribed, do_not_contact), source, owner_id, `custom_fields` JSONB, last_activity_at, deleted_at. **UNIQUE (workspace_id, email)** across deleted rows too: re-adding a deleted email restores the row (so history and ids survive). Indexes: (workspace_id, created_at DESC, id) for keyset paging, (workspace_id, status), (workspace_id, owner_id), GIN trigram on email / company / first_name / last_name, GIN on custom_fields |
+| ✅ `tags`, `lead_tags` | tag name unique per workspace, matched ignoring case in the service |
+| ✅ `lists`, `list_leads` | fixed groups; name unique per workspace (service also rejects case-only differences) |
+| ✅ `segments` | name, `filter` JSON (shared condition DSL, validated on write) |
+| ✅ `custom_field_defs` | key (`^[a-z][a-z0-9_]{0,39}$`), label, type text/number/date/boolean; UNIQUE (workspace_id, key) |
+| ✅ `lead_notes`, `lead_activities` | notes with author; timeline entries (created, restored, imported, status_changed, updated, note_added, tags_changed, merged) with JSON detail |
+| ✅ `lead_imports` | filename, status, total_rows, processed / created / updated / skipped / invalid counters, `last_batch` (batches are applied in order and a repeated batch index is ignored, which makes retries safe), options JSON, `errors` JSON (per-row messages with the file's row number) |
+| 🔜 `lead_consents`, `enrichment_records` | consent records arrive with sending (M6); enrichment is later |
+
+SQL helpers `nm_safe_timestamptz(text)` and `nm_safe_numeric(text)` let the filter compiler compare typed custom values without a bad stored value failing the whole query. Extension: `pg_trgm`.
 
 ## Mailboxes & sending (M4/M6)
 `mailboxes`(provider ENUM, email, status ENUM, daily_limit, tz, schedule JSON, cooldown_until, health_score), `mailbox_credentials`(ciphertext, iv, key_version — separate table, never selected by default), `mailbox_health_events`, `email_templates`, `signatures`, `email_messages`(execution_id, node_id, idempotency_key UNIQUE, status state machine QUEUED→SENDING→SENT|FAILED|UNKNOWN, provider_message_id, thread_id, rfc822_message_id), `message_events`(delivered/open/click/bounce/complaint, dedupe_key UNIQUE), `tracking_links`.

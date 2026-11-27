@@ -33,6 +33,12 @@ export function useForm<S extends ZodTypeAny>(schema: S, initial: Record<string,
     setValues(next);
     if (touched[k] || Object.keys(errors).length) setErrors(validate(schema, next));
   };
+  /** Updates several fields in one state change (calling `set` twice in a row would overwrite the first with stale values). */
+  const patch = (p: Record<string, string>) => {
+    const next = { ...values, ...p };
+    setValues(next);
+    if (Object.keys(errors).length || Object.keys(p).some((k) => touched[k])) setErrors(validate(schema, next));
+  };
   const blur = (k: string) => () => { setTouched((t) => ({ ...t, [k]: true })); setErrors(validate(schema, values)); };
   const err = (k: string) => (touched[k] ? errors[k] : undefined);
   const focusFirstError = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
@@ -54,7 +60,7 @@ export function useForm<S extends ZodTypeAny>(schema: S, initial: Record<string,
     } finally { setSubmitting(false); }
   };
   const reset = (next: Record<string, string> = initial) => { setValues(next); setErrors({}); setTouched({}); setFormError(null); };
-  return { values, set, blur, err, submit, formError, submitting, reset };
+  return { values, set, patch, blur, err, submit, formError, submitting, reset };
 }
 
 const FormError = ({ message }: { message: string | null }) =>

@@ -6,12 +6,13 @@ import { buttonStyles } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ProgressRing } from '@/components/ui/progress-ring';
+import { getMe, serverApi } from '@/lib/server-api';
 
 export const metadata: Metadata = { title: 'Home' };
 
 /**
- * No data source exists yet (auth lands in M2, analytics in M8), so figures are zero and the
- * checklist is static. No placeholder charts.
+ * Only figures that have a real data source are live (leads, since M3). Mailboxes, campaigns, sends and replies
+ * stay at zero until their milestones land (M4-M8). No placeholder charts.
  */
 const STEPS = [
   { icon: Mail, title: 'Connect a mailbox', text: 'Link Gmail, Microsoft 365 or SMTP so you can send.', href: '/mailboxes', cta: 'Connect', done: false },
@@ -20,8 +21,8 @@ const STEPS = [
   { icon: Flame, title: 'Launch your campaign', text: 'Check your settings, then start or schedule it.', href: '/campaigns', cta: 'Review', done: false },
 ];
 
-const STATS = [
-  { label: 'Leads', value: '0', basis: '' },
+const stats = (leads: number) => [
+  { label: 'Leads', value: leads.toLocaleString('en-US'), basis: '' },
   { label: 'Active campaigns', value: '0', basis: '' },
   { label: 'Emails sent', value: '0', basis: 'Provider-confirmed' },
   { label: 'Replies', value: '0', basis: 'Tracked' },
@@ -29,8 +30,12 @@ const STATS = [
 
 const stagger = (i: number) => ({ ['--i' as string]: i });
 
-export default function DashboardPage() {
-  const done = STEPS.filter((s) => s.done).length;
+export default async function DashboardPage() {
+  const me = await getMe();
+  const ws = me?.workspaces.find((w) => w.id === me.activeWorkspaceId) ?? me?.workspaces[0];
+  const leadCount = ws ? (await serverApi<{ total: number }>(`/workspaces/${ws.id}/leads/count`))?.total ?? 0 : 0;
+  const steps = STEPS.map((s) => (s.href === '/leads' ? { ...s, done: leadCount > 0, cta: leadCount > 0 ? 'View' : s.cta, text: leadCount > 0 ? `${leadCount.toLocaleString('en-US')} ${leadCount === 1 ? 'lead' : 'leads'} in this workspace.` : s.text } : s));
+  const done = steps.filter((s) => s.done).length;
   return (
     <>
       <section className="hero-glow relative mb-6 overflow-hidden rounded-xl p-7 text-white shadow-lift sm:p-9">
@@ -56,10 +61,10 @@ export default function DashboardPage() {
             <CardTitle>Set up your workspace</CardTitle>
             <p className="mt-0.5 text-sm text-ink-2">Four steps from an empty workspace to a running campaign.</p>
           </div>
-          <ProgressRing value={done} max={STEPS.length} label="Setup progress" />
+          <ProgressRing value={done} max={steps.length} label="Setup progress" />
         </CardHeader>
         <ul>
-          {STEPS.map(({ icon: Icon, title, text, href, cta, done: d }) => (
+          {steps.map(({ icon: Icon, title, text, href, cta, done: d }) => (
             <li key={title} className="group flex items-center gap-4 border-t border-line px-5 py-3.5 transition-colors hover:bg-canvas">
               <span className={`grid size-9 shrink-0 place-items-center rounded-lg transition-transform duration-200 group-hover:scale-105 ${d ? 'bg-ok-bg text-ok' : 'bg-brand-50 text-brand-700'}`}>
                 {d ? <Check className="size-4" aria-hidden /> : <Icon className="size-4" aria-hidden />}
@@ -73,7 +78,7 @@ export default function DashboardPage() {
 
       <h2 className="rise mb-3 text-base font-semibold" style={stagger(4)}>Workspace stats</h2>
       <Card className="rise grid grid-cols-2 divide-line max-lg:[&>*:nth-child(n+3)]:border-t lg:grid-cols-4 lg:divide-x" style={stagger(5)}>
-        {STATS.map((s) => (
+        {stats(leadCount).map((s) => (
           <div key={s.label} className="border-line p-5">
             <p className="text-sm text-ink-2">{s.label}</p>
             <p className="mt-1 font-display text-[48px] leading-none tracking-[-0.02em] tabular-nums">{s.value}</p>
