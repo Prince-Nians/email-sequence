@@ -38,6 +38,20 @@ Why the API is better on an always-on host: the rate limiter keeps counts in mem
 
 **Free plan caveat.** `render.yaml` sets `plan: free`. A free Render service sleeps after 15 minutes without traffic and takes about a minute to wake, so the first request after a pause can time out (retrying works). Change the instance type in the Render dashboard for an always-on API; this matters more once background workers arrive in M5. The in-memory rate limiter also assumes one instance.
 
+## Demo data (optional)
+A fresh production workspace is empty. `seed:demo` fills **one existing workspace** with 36 invented leads at invented companies, 4 custom fields, tags, 3 lists, 4 segments and some notes, so there is something to look at. It does not copy your local database, on purpose: that holds test accounts whose passwords were shared in chat, and leads at real domains (for example w3.org, nasa.gov) that a future campaign could actually email. Every seeded address ends in `.example`, a reserved domain that cannot reach a real mailbox.
+
+How it behaves: it needs an account that already exists and owns or administers the workspace (sign up in the app first); it never creates accounts or touches other workspaces; it previews by default and writes only with `--apply`; it skips any lead whose address already exists in the workspace and never edits it; it prints the host and database it is about to use (never the password); and it does not read `.env` files, so the target database must be named explicitly.
+
+Against Neon, from your own machine (put the real `DATABASE_URL` in the git-ignored `.env.render` first; the subshell keeps those variables out of your normal terminal session):
+```bash
+cd /Users/prince/Desktop/niansmail
+pnpm --filter @niansmail/api build
+( set -a; source .env.render; set +a; pnpm --filter @niansmail/api seed:demo -- --email YOUR_SIGNUP_EMAIL )            # preview
+( set -a; source .env.render; set +a; pnpm --filter @niansmail/api seed:demo -- --email YOUR_SIGNUP_EMAIL --apply )    # write
+```
+Add `--workspace <slug>` if the account has several workspaces (the tool lists them). To remove it later, add `--remove` (preview) and `--remove --apply`: it deletes leads whose source is `demo` and whose address ends in `.example`, then deletes only the lists, tags, segments and custom fields with the demo's names that nothing else uses (a list that now holds your own leads, a segment you edited, or a field with real values all stay). Caveat: an empty list that already had one of the demo names before seeding is treated as demo's and removed too.
+
 ## Vercel "Services" (one project for web and API)
 Vercel can detect `apps/api` (NestJS) and `apps/web` (Next.js) and offers a multi-service project that needs a root `vercel.json`. Not recommended yet, for two reasons:
 - In that setup `/api/*` is routed straight to the NestJS service, **bypassing the web app's `/api` proxy**. That proxy is what states the real client IP (proven with `PROXY_SECRET`); without it every visitor would share one rate-limit bucket. It needs a code change (API reading Vercel's forwarded IP) before it is safe.
