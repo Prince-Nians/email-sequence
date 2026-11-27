@@ -27,6 +27,13 @@ export class LeadMetaService {
     if (r.count === 0) throw new NotFoundException('Tag not found.');
   }
 
+  /** Names are unique ignoring case ("Q4 targets" and "q4 targets" would look identical in the UI). */
+  private async assertNameFree(kind: 'list' | 'segment', workspaceId: string, name: string, exceptId?: string) {
+    const where = { workspaceId, name: { equals: name, mode: 'insensitive' as const }, ...(exceptId ? { id: { not: exceptId } } : {}) };
+    const clash = kind === 'list' ? await this.prisma.list.findFirst({ where, select: { id: true } }) : await this.prisma.segment.findFirst({ where, select: { id: true } });
+    if (clash) throw new ConflictException(`A ${kind} with that name already exists.`);
+  }
+
   // ---- lists ----
   lists(workspaceId: string) {
     return this.prisma.$queryRaw<{ id: string; name: string; count: number; createdAt: Date }[]>(S`
@@ -35,10 +42,12 @@ export class LeadMetaService {
       WHERE x.workspace_id = ${workspaceId}::uuid GROUP BY x.id ORDER BY lower(x.name)`);
   }
   async createList(workspaceId: string, actor: Actor, name: string) {
+    await this.assertNameFree('list', workspaceId, name);
     try { return await this.prisma.list.create({ data: { workspaceId, name, createdBy: actor.userId }, select: { id: true, name: true } }); }
     catch (e) { if (dup(e)) throw new ConflictException('A list with that name already exists.'); throw e; }
   }
   async renameList(workspaceId: string, id: string, name: string) {
+    await this.assertNameFree('list', workspaceId, name, id);
     try {
       const r = await this.prisma.list.updateMany({ where: { id, workspaceId }, data: { name } });
       if (r.count === 0) throw new NotFoundException('List not found.');
@@ -59,11 +68,13 @@ export class LeadMetaService {
   }
   async createSegment(workspaceId: string, actor: Actor, name: string, filter: unknown) {
     await this.validateFilter(workspaceId, filter);
+    await this.assertNameFree('segment', workspaceId, name);
     try { return await this.prisma.segment.create({ data: { workspaceId, name, filter: filter as Prisma.InputJsonValue, createdBy: actor.userId }, select: { id: true, name: true } }); }
     catch (e) { if (dup(e)) throw new ConflictException('A segment with that name already exists.'); throw e; }
   }
   async updateSegment(workspaceId: string, id: string, name: string, filter: unknown) {
     await this.validateFilter(workspaceId, filter);
+    await this.assertNameFree('segment', workspaceId, name, id);
     try {
       const r = await this.prisma.segment.updateMany({ where: { id, workspaceId }, data: { name, filter: filter as Prisma.InputJsonValue } });
       if (r.count === 0) throw new NotFoundException('Segment not found.');

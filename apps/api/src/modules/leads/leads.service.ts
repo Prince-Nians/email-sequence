@@ -180,17 +180,22 @@ export class LeadsService {
     const { custom, ownerId, ...fields } = input;
     const patch: Prisma.LeadUncheckedUpdateInput = { ...fields };
     if (ownerId !== undefined) { if (ownerId) await this.assertMember(workspaceId, ownerId); patch.ownerId = ownerId ?? null; }
+    const customChanged: string[] = [];
     if (custom) {
-      const merged = { ...((before.custom ?? {}) as Record<string, unknown>), ...coerceCustom(custom, await this.customTypes(workspaceId)) };
+      const stored = (before.custom ?? {}) as Record<string, unknown>;
+      const incoming = coerceCustom(custom, await this.customTypes(workspaceId));
+      for (const [k, v] of Object.entries(incoming)) if ((stored[k] ?? null) !== v) customChanged.push(`custom.${k}`);
+      const merged = { ...stored, ...incoming };
       for (const [k, v] of Object.entries(merged)) if (v === null) delete merged[k];
       patch.customFields = merged as Prisma.InputJsonObject;
     }
+    const ownerChanged = ownerId !== undefined && (ownerId ?? null) !== before.ownerId;
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.lead.update({ where: { id }, data: patch });
         if (input.status && input.status !== before.status) await this.activity(tx, workspaceId, id, 'status_changed', { from: before.status, to: input.status }, actor.userId);
         const changed = Object.keys(fields).filter((k) => (fields as Record<string, unknown>)[k] !== (before as unknown as Record<string, unknown>)[k] && k !== 'status');
-        if (changed.length || custom || ownerId !== undefined) await this.activity(tx, workspaceId, id, 'updated', { fields: [...changed, ...(custom ? ['custom'] : []), ...(ownerId !== undefined ? ['owner'] : [])] }, actor.userId);
+        if (changed.length || customChanged.length || ownerChanged) await this.activity(tx, workspaceId, id, 'updated', { fields: [...changed, ...customChanged, ...(ownerChanged ? ['owner'] : [])] }, actor.userId);
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Another lead already uses that email.');

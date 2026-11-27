@@ -30,6 +30,33 @@ describe('lead CRUD', () => {
     await w.get(`${base(w)}/leads/${lead.id}`).expect(404);
   });
 
+  it('records only the fields that actually changed in the activity timeline', async () => {
+    const w = await workspaceFor(t);
+    await w.post(`${base(w)}/custom-fields`, { key: 'seats', label: 'Seats', type: 'number' }).expect(201);
+    const lead = await addLead(w, { email: 'diff@example.com', firstName: 'Dee', custom: { seats: 5 } });
+    const updatedFields = async () => ((await w.get(`${base(w)}/leads/${lead.id}`).expect(200)).body.data.activity as { type: string; data: { fields?: string[] } }[]).filter((a) => a.type === 'updated').map((a) => a.data.fields);
+
+    // Re-sending the same values (as the web form does) is not a change.
+    await w.patch(`${base(w)}/leads/${lead.id}`, { firstName: 'Dee', ownerId: null, custom: { seats: 5 } }).expect(200);
+    expect(await updatedFields()).toEqual([]);
+
+    await w.patch(`${base(w)}/leads/${lead.id}`, { jobTitle: 'CFO', custom: { seats: 9 } }).expect(200);
+    expect(await updatedFields()).toEqual([['jobTitle', 'custom.seats']]);
+  });
+
+  it('treats list and segment names as the same when only the case differs', async () => {
+    const w = await workspaceFor(t);
+    const list = (await w.post(`${base(w)}/lists`, { name: 'Q4 targets' }).expect(201)).body.data;
+    await w.post(`${base(w)}/lists`, { name: 'q4 TARGETS' }).expect(409);
+    await w.patch(`${base(w)}/lists/${list.id}`, { name: 'Q4 TARGETS' }).expect(200); // renaming to its own name in another case is fine
+    const other = (await w.post(`${base(w)}/lists`, { name: 'Other' }).expect(201)).body.data;
+    await w.patch(`${base(w)}/lists/${other.id}`, { name: 'q4 targets' }).expect(409);
+
+    const filter = { type: 'rule', field: 'company', operator: 'contains', value: 'acme' };
+    await w.post(`${base(w)}/segments`, { name: 'Acme people', filter }).expect(201);
+    await w.post(`${base(w)}/segments`, { name: 'ACME PEOPLE', filter }).expect(409);
+  });
+
   it('rejects duplicates, restores a deleted lead on re-add, and validates fields', async () => {
     const w = await workspaceFor(t);
     const a = await addLead(w, { email: 'dup@example.com', firstName: 'Old' });
