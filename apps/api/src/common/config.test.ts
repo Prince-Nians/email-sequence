@@ -13,6 +13,17 @@ describe('configuration fails closed', () => {
     expect(() => loadConfig({ ...prod, MAIL_TRANSPORT: 'dev' } as NodeJS.ProcessEnv)).toThrow(/PROXY_SECRET|MAIL_TRANSPORT/);
     expect(() => loadConfig({ ...prod, PROXY_SECRET: 'p'.repeat(20), ENABLE_DEV_OUTBOX: '1' } as NodeJS.ProcessEnv)).toThrow(/ENABLE_DEV_OUTBOX/);
   });
+  it('accepts SMTP in production, requires its settings, and rejects a half-configured transport', () => {
+    const prod = { ...base, NODE_ENV: 'production', PROXY_SECRET: 'p'.repeat(20) };
+    expect(() => loadConfig({ ...prod, MAIL_TRANSPORT: 'smtp' } as NodeJS.ProcessEnv)).toThrow(/SMTP_HOST and MAIL_FROM/);
+    const ok = loadConfig({ ...prod, MAIL_TRANSPORT: 'smtp', SMTP_HOST: 'smtp.example.com', MAIL_FROM: 'NiansMail <hello@example.com>' } as NodeJS.ProcessEnv);
+    expect(ok).toMatchObject({ MAIL_TRANSPORT: 'smtp', SMTP_PORT: 587 });
+  });
+  it('uses PORT from the host unless API_PORT is set', () => {
+    expect(loadConfig({ ...base, NODE_ENV: 'development', PORT: '10000' } as NodeJS.ProcessEnv).API_PORT).toBe(10000);
+    expect(loadConfig({ ...base, NODE_ENV: 'development', PORT: '10000', API_PORT: '4100' } as NodeJS.ProcessEnv).API_PORT).toBe(4100);
+    expect(loadConfig({ ...base, NODE_ENV: 'development' } as NodeJS.ProcessEnv).API_PORT).toBe(4000);
+  });
   it('binds to loopback by default', () => {
     expect(loadConfig({ ...base, NODE_ENV: 'development' } as NodeJS.ProcessEnv).API_HOST).toBe('127.0.0.1');
   });

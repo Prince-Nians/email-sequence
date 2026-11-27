@@ -12,7 +12,14 @@ const schema = z.object({
   API_HOST: z.string().default('127.0.0.1'),
   /** Must be set to "1" to expose GET /dev/outbox, and only outside production. */
   ENABLE_DEV_OUTBOX: z.enum(['0', '1']).default('0'),
-  MAIL_TRANSPORT: z.enum(['dev']).default('dev'),
+  /** `dev` logs emails instead of sending them (development only). `smtp` sends through any SMTP provider (Resend, Postmark, SES, Gmail...). */
+  MAIL_TRANSPORT: z.enum(['dev', 'smtp']).default('dev'),
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  /** The From address, e.g. "NiansMail <hello@yourdomain.com>". Must be a sender your provider has verified. */
+  MAIL_FROM: z.string().min(3).optional(),
   DATABASE_URL: z.string().min(1),
   ENCRYPTION_KEY: z.string().min(1),
   SESSION_SECRET: z.string().min(16),
@@ -26,7 +33,8 @@ let cached: AppConfig | undefined;
 /** Validated once; fails fast at boot with a readable message. Never logs values. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (cached && env === process.env) return cached;
-  const parsed = schema.safeParse(env);
+  // Hosts such as Render, Railway and Fly set PORT; honour it unless API_PORT is given explicitly.
+  const parsed = schema.safeParse({ ...env, API_PORT: env.API_PORT ?? env.PORT });
   if (!parsed.success) {
     const keys = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment configuration. Problem keys: ${keys}`);
@@ -35,8 +43,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('ENABLE_DEV_OUTBOX=1 cannot be used in production.');
   if (parsed.data.NODE_ENV === 'production' && !parsed.data.PROXY_SECRET)
     throw new Error('PROXY_SECRET is required in production so client IPs for rate limiting can be trusted.');
+  if (parsed.data.MAIL_TRANSPORT === 'smtp' && (!parsed.data.SMTP_HOST || !parsed.data.MAIL_FROM))
+    throw new Error('MAIL_TRANSPORT=smtp needs SMTP_HOST and MAIL_FROM (and usually SMTP_USER and SMTP_PASS).');
   if (parsed.data.NODE_ENV === 'production' && parsed.data.MAIL_TRANSPORT === 'dev')
-    throw new Error('MAIL_TRANSPORT=dev cannot be used in production: no real mail transport is configured yet.');
+    throw new Error('MAIL_TRANSPORT=dev cannot be used in production. Set MAIL_TRANSPORT=smtp and the SMTP_* variables.');
   if (Buffer.from(parsed.data.ENCRYPTION_KEY, 'base64').length !== 32)
     throw new Error('ENCRYPTION_KEY must be 32 bytes, base64 encoded');
   if (env === process.env) cached = parsed.data;

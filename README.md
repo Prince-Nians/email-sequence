@@ -14,3 +14,5 @@ pnpm dev:api                # http://localhost:4000/api/v1/health
 pnpm dev:web                # http://localhost:3000
 ```
 Checks: `pnpm typecheck && pnpm lint && pnpm test && pnpm build` (see TESTING.md).
+
+Deploying: see [DEPLOYMENT.md](DEPLOYMENT.md).

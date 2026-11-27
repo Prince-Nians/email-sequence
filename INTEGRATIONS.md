@@ -12,6 +12,7 @@ Rule: **nothing is "working" until tested with real credentials.** Status column
 | Twilio (SMS) | SMS, STOP handling | `ChannelAdapter` | account SID/token | M7 |
 | LinkedIn | manual tasks only | `ChannelAdapter` (task) | none | M7; no automation |
 | Stripe | billing | `BillingProvider` | secret + webhook secret | M9 |
+| SMTP mail (any provider) | verification, reset, invitation emails | `Mailer` (`SmtpMailer`, nodemailer) | SMTP user/password | implemented and unit-tested; **not yet tested against a live provider** |
 | Sentry | errors | SDK | DSN env | M1 hook (optional) |
 | Enrichment | company/email verify | `EnrichmentProvider` | per provider | later |
 
