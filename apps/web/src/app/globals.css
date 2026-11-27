@@ -1,0 +1,197 @@
+@import 'tailwindcss';
+
+/* Design tokens — see DESIGN_SYSTEM.md. Light is the default; dark tokens override below. */
+@theme {
+  --font-sans: var(--font-sans-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display-serif), Georgia, 'Times New Roman', serif;
+
+  --color-canvas: #fafafb;
+  --color-surface: #ffffff;
+  --color-sunken: #f3f3f6;
+  --color-line: #ebebf0;
+  --color-line-strong: #dcdce4;
+  --color-ink: #14141b;
+  --color-ink-2: #55556a;
+  --color-ink-3: #8a8a9c;
+
+  --color-brand-50: #f2f0ff;
+  --color-brand-100: #e5e1ff;
+  --color-brand-500: #6a4df0;
+  --color-brand-600: #5a3de6;
+  --color-brand-700: #4a2fc4;
+
+  --color-ok: #17803d;
+  --color-ok-bg: #e4f6ea;
+  --color-warn: #a15c07;
+  --color-warn-bg: #fdf1dc;
+  --color-danger: #b42318;
+  --color-danger-bg: #fdeceb;
+  --color-info: #1d5fbf;
+  --color-info-bg: #e8f0fc;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --shadow-card: 0 1px 2px rgb(20 20 27 / 0.04), 0 1px 1px rgb(20 20 27 / 0.03);
+  --shadow-lift: 0 8px 24px -12px rgb(74 47 196 / 0.35), 0 1px 2px rgb(20 20 27 / 0.06);
+  --shadow-pop: 0 10px 30px -10px rgb(20 20 27 / 0.2), 0 0 0 1px rgb(20 20 27 / 0.06);
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+}
+
+/* Dark theme: same token names, so no component changes. Toggled via [data-theme] on <html>. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #0e0e13;
+  --color-surface: #15151c;
+  --color-sunken: #1d1d26;
+  --color-line: #262632;
+  --color-line-strong: #373746;
+  --color-ink: #f3f3f7;
+  --color-ink-2: #b5b5c6;
+  --color-ink-3: #7f7f94;
+  --color-brand-50: #221c4f;
+  --color-brand-100: #2e2666;
+  --color-brand-500: #8a74ff;
+  --color-brand-600: #6e55f2;
+  --color-brand-700: #b9adff;
+  --color-ok: #5fd38a;
+  --color-ok-bg: #12301d;
+  --color-warn: #f0b45a;
+  --color-warn-bg: #3a2a0c;
+  --color-danger: #ff8f84;
+  --color-danger-bg: #3a1512;
+  --color-info: #7db0ff;
+  --color-info-bg: #14284a;
+  --shadow-card: none;
+  --shadow-lift: 0 8px 24px -12px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 10px 30px -10px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+
+html {
+  color-scheme: light;
+  scroll-padding-top: 96px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+}
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Motion system ----------
+   Entrance motion is used once per page (staggered .rise). Everything else answers a user action.
+   prefers-reduced-motion above collapses all durations. */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes travel { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+@keyframes ring-pulse { 0% { transform: scale(0.9); opacity: 0.7; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes draw { from { stroke-dashoffset: var(--len, 100); } to { stroke-dashoffset: 0; } }
+@keyframes bar-in { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+.rise { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.pop-in { animation: pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.float { animation: float 5s ease-in-out infinite; }
+.flow-line {
+  position: relative; overflow: hidden; width: 2px;
+  background-image: repeating-linear-gradient(to bottom, var(--color-line-strong) 0 4px, transparent 4px 8px);
+}
+.flow-line::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, transparent, var(--color-brand-500), transparent);
+  animation: travel 1.8s ease-in-out infinite; will-change: transform;
+}
+@keyframes drift-a { 0% { transform: translate3d(0,0,0) scale(1); } 100% { transform: translate3d(8%, 6%, 0) scale(1.12); } }
+@keyframes drift-b { 0% { transform: translate3d(0,0,0) scale(1.05); } 100% { transform: translate3d(-9%, -5%, 0) scale(0.95); } }
+@keyframes pulse-dot { 0%,100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.35); opacity: 1; } }
+dialog[open] { animation: pop 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+dialog::backdrop { backdrop-filter: blur(3px); animation: fade 0.2s ease both; }
+
+/* Dotted canvas behind the sequence builder */
+.dot-canvas {
+  background-image: radial-gradient(var(--color-line-strong) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.hero-glow { background:
+  radial-gradient(60% 90% at 85% 10%, rgb(139 107 255 / 0.55), transparent 60%),
+  radial-gradient(50% 80% at 0% 100%, rgb(74 47 196 / 0.6), transparent 60%),
+  linear-gradient(135deg, #1d1257 0%, #3a24b0 55%, #5a3de6 100%); }
+.hero-grid { background-image: radial-gradient(rgb(255 255 255 / 0.14) 1px, transparent 1px); background-size: 22px 22px;
+  mask-image: linear-gradient(to right, transparent, #000 40%, #000); }
+
+/* Smooth expand/collapse without measuring height */
+.collapsible { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.22s ease; }
+.collapsible[data-open='true'] { grid-template-rows: 1fr; }
+.collapsible > div { overflow: hidden; }
+
+.grain::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.22; mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Display type scale, from zapmail.ai's measured headings (Hedvig Letters Serif, regular weight). */
+.t-hero { font-size: clamp(46px, 7.6vw, 110px); line-height: 0.92; letter-spacing: -0.035em; }
+.t-h2 { font-size: clamp(40px, 4.03vw, 58px); line-height: 1.04; letter-spacing: -0.026em; }
+.t-h3 { font-size: clamp(36px, 3.6vw, 52px); line-height: 1.05; letter-spacing: -0.025em; }
+.t-h4 { font-size: 36px; line-height: 1.1; letter-spacing: -0.02em; }
+.t-h5 { font-size: 26px; line-height: 1.15; letter-spacing: -0.015em; }
+
+/* Grainy gradient stages behind the product panels (own colours, inspired by the frosted-card feel). */
+.vis-mauve { background:
+  radial-gradient(75% 65% at 15% 0%, rgb(236 200 236 / 0.9), transparent 62%),
+  radial-gradient(70% 80% at 100% 100%, rgb(104 74 168 / 0.85), transparent 62%),
+  linear-gradient(160deg, #b98fc6, #7a5aa8); }
+.vis-violet { background:
+  radial-gradient(70% 55% at 50% 0%, rgb(24 16 84 / 0.9), transparent 70%),
+  radial-gradient(60% 70% at 85% 100%, rgb(190 90 220 / 0.75), transparent 62%),
+  linear-gradient(180deg, #4a2fc4, #8a5fd8); }
+.vis-dusk { background:
+  radial-gradient(60% 55% at 75% 0%, rgb(196 80 214 / 0.6), transparent 62%),
+  linear-gradient(170deg, #5a56b8, #2c1d63 70%, #190f3a); }
+.vis-indigo { background:
+  radial-gradient(70% 60% at 0% 0%, rgb(160 140 255 / 0.55), transparent 60%),
+  linear-gradient(165deg, #4f3fae, #3a2c8a); }
+.vis-night { background:
+  radial-gradient(80% 50% at 50% 100%, rgb(168 70 200 / 0.8), transparent 65%),
+  linear-gradient(180deg, #1c1552, #3d2478); }
+.vis-aurora { background:
+  radial-gradient(60% 55% at 80% 15%, rgb(214 90 200 / 0.7), transparent 62%),
+  radial-gradient(60% 60% at 10% 100%, rgb(70 80 210 / 0.6), transparent 62%),
+  linear-gradient(175deg, #2a1d63, #120a30); }
+
+/* Giant footer wordmark: violet gradient with grain, clipped to the letters. */
+.wordmark {
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    linear-gradient(95deg, #3a24b0 0%, #5a3de6 55%, #7b62f0 100%);
+  background-blend-mode: soft-light, normal;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}

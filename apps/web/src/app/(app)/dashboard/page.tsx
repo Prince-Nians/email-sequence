@@ -1,0 +1,97 @@
+import { ArrowRight, Check, Flame, Mail, Send, Users } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { HeroArt } from '@/components/brand/hero-art';
+import { buttonStyles } from '@/components/ui/button';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ProgressRing } from '@/components/ui/progress-ring';
+
+export const metadata: Metadata = { title: 'Home' };
+
+/**
+ * No data source exists yet (auth lands in M2, analytics in M8), so figures are zero and the
+ * checklist is static. No placeholder charts.
+ */
+const STEPS = [
+  { icon: Mail, title: 'Connect a mailbox', text: 'Link Gmail, Microsoft 365 or SMTP so you can send.', href: '/mailboxes', cta: 'Connect', done: false },
+  { icon: Users, title: 'Import your leads', text: 'Upload a CSV and match its columns to lead fields.', href: '/leads', cta: 'Import', done: false },
+  { icon: Send, title: 'Build a sequence', text: 'Write the emails, add waits and if/else steps.', href: '/campaigns/new', cta: 'Build', done: false },
+  { icon: Flame, title: 'Launch your campaign', text: 'Check your settings, then start or schedule it.', href: '/campaigns', cta: 'Review', done: false },
+];
+
+const STATS = [
+  { label: 'Leads', value: '0', basis: '' },
+  { label: 'Active campaigns', value: '0', basis: '' },
+  { label: 'Emails sent', value: '0', basis: 'Provider-confirmed' },
+  { label: 'Replies', value: '0', basis: 'Tracked' },
+];
+
+const stagger = (i: number) => ({ ['--i' as string]: i });
+
+export default function DashboardPage() {
+  const done = STEPS.filter((s) => s.done).length;
+  return (
+    <>
+      <section className="hero-glow relative mb-6 overflow-hidden rounded-xl p-7 text-white shadow-lift sm:p-9">
+        <div aria-hidden className="hero-grid absolute inset-0" />
+        <div className="relative flex items-center justify-between gap-8">
+          <div className="max-w-lg">
+            <h1 className="rise font-display t-h3" style={stagger(0)}>
+              Hello, ready to<br />reach the inbox?
+            </h1>
+            <p className="rise mt-3 max-w-md text-white/80" style={stagger(1)}>Connect a mailbox, import your leads and build your first sequence. Every lead moves through it on their own schedule.</p>
+            <div className="rise mt-6 flex flex-wrap gap-3" style={stagger(2)}>
+              <Link href="/mailboxes" className={buttonStyles({ variant: 'secondary', size: 'lg' })}>Connect a mailbox<ArrowRight className="size-4" aria-hidden /></Link>
+              <Link href="/campaigns/new" className="inline-flex h-11 items-center rounded-md border border-white/30 px-5 text-base font-medium text-white transition-colors hover:bg-white/10 active:scale-[0.97]">Build a sequence</Link>
+            </div>
+          </div>
+          <HeroArt />
+        </div>
+      </section>
+
+      <Card className="rise mb-6" style={stagger(3)}>
+        <CardHeader>
+          <div>
+            <CardTitle>Set up your workspace</CardTitle>
+            <p className="mt-0.5 text-sm text-ink-2">Four steps from an empty workspace to a running campaign.</p>
+          </div>
+          <ProgressRing value={done} max={STEPS.length} label="Setup progress" />
+        </CardHeader>
+        <ul>
+          {STEPS.map(({ icon: Icon, title, text, href, cta, done: d }) => (
+            <li key={title} className="group flex items-center gap-4 border-t border-line px-5 py-3.5 transition-colors hover:bg-canvas">
+              <span className={`grid size-9 shrink-0 place-items-center rounded-lg transition-transform duration-200 group-hover:scale-105 ${d ? 'bg-ok-bg text-ok' : 'bg-brand-50 text-brand-700'}`}>
+                {d ? <Check className="size-4" aria-hidden /> : <Icon className="size-4" aria-hidden />}
+              </span>
+              <span className="min-w-0 flex-1"><span className="block font-medium">{title}</span><span className="block text-sm text-ink-2">{text}</span></span>
+              <Link href={href} className={buttonStyles({ variant: 'secondary', size: 'sm' })}>{cta}<ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden /></Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <h2 className="rise mb-3 text-base font-semibold" style={stagger(4)}>Workspace stats</h2>
+      <Card className="rise grid grid-cols-2 divide-line max-lg:[&>*:nth-child(n+3)]:border-t lg:grid-cols-4 lg:divide-x" style={stagger(5)}>
+        {STATS.map((s) => (
+          <div key={s.label} className="border-line p-5">
+            <p className="text-sm text-ink-2">{s.label}</p>
+            <p className="mt-1 font-display text-[48px] leading-none tracking-[-0.02em] tabular-nums">{s.value}</p>
+            <p className="mt-2 h-4 text-xs text-ink-3">{s.basis}</p>
+          </div>
+        ))}
+      </Card>
+
+      <div className="rise mt-6 grid gap-4 lg:grid-cols-2" style={stagger(6)}>
+        <Card>
+          <CardHeader><CardTitle>Mailbox health</CardTitle></CardHeader>
+          <EmptyState icon={Mail} title="No mailboxes connected" description="Connection status, daily usage and bounce rate for each mailbox will show here." />
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Recent activity</CardTitle></CardHeader>
+          <EmptyState icon={Send} title="Nothing has happened yet" description="Sends, replies and bounces will be listed here as they happen." />
+        </Card>
+      </div>
+    </>
+  );
+}
