@@ -58,5 +58,10 @@ Next: M4 Mailboxes.
 ## Theme default (2026-11-27)
 The site and app now load in light theme regardless of the visitor's system setting; dark is opt-in. Theme toggle added to the marketing header and the auth/onboarding screens (the app sidebar and ⌘K already had one). Verified in the browser with a dark system setting and nothing saved (loads light), toggling to dark on the homepage top to bottom, persistence across pages, the auth toggle, and the mobile header at 375 and 320 px (the new button first made "Log in" wrap; spacing tightened and verified). Visitors who previously chose dark keep it.
 
+## Deployment preparation (2026-11-27)
+- Web is live on Vercel. Two deploy problems found and fixed: the shared package was not built on Vercel (web build script now builds it), and login/signup crashed when no API was reachable (forms now render, a clear error page covers the rest).
+- API: `render.yaml` Blueprint added (Render service, generated secrets, prompts for database and SMTP values) and a runbook in DEPLOYMENT.md. The build and start commands were run from a clean clone in production mode on an empty database (see DEPLOYMENT.md for exactly what was checked). That run found a real bug: with an unreachable SMTP host, sign-up returned 500 after creating the account. Fixed (sign-up no longer depends on mail; resend and invitations return a plain 503; mail errors are logged without recipient addresses) with regression tests that fail on the old code. API tests: 82 passed.
+- Not done: the Render, Neon and mail-provider setup itself (needs the owner's accounts); no real SMTP provider has been tried; Node 22/24 untested.
+
 ## Open decisions needing owner input
 See DECISIONS.md "Open questions" (warm-up approach, billing/plan limits, unsubscribe scope, re-enrolment, hosting).

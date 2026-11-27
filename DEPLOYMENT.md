@@ -1,7 +1,7 @@
 # DEPLOYMENT
 
 NiansMail is two deployables plus Postgres: the **web app** (`apps/web`, Next.js) and the **API** (`apps/api`, NestJS), sharing `packages/shared`.
-Status: the builds and the production-mode start were verified from a clean clone (install, build, start with SMTP, health 200, dev outbox 404). No cloud deployment has been performed yet.
+Status: the web app is deployed on Vercel. The API's build and start commands (the ones in `render.yaml`) were run from a clean clone with `NODE_ENV=production` on an empty database on Node 20: all migrations applied, health 200 in 3 s, `/dev/outbox` 404, sign-up returned 201 with `HttpOnly; Secure; SameSite=Lax` cookies, a request from a foreign origin was rejected (403), and an unreachable mail server did not break sign-up. **Not yet verified:** an actual Render deploy, a real Neon database, a real mail provider, and Node 22/24 (Render's default is newer than the Node 20 used for that check).
 
 ## What must be true in production (the API enforces it at boot)
 `NODE_ENV=production` · `PROXY_SECRET` set (same value in web and API) · `MAIL_TRANSPORT=smtp` with `SMTP_HOST` and `MAIL_FROM` · `ENABLE_DEV_OUTBOX` not `1` · `DATABASE_URL`, `ENCRYPTION_KEY` (32 bytes, base64), `SESSION_SECRET`.
@@ -27,11 +27,16 @@ Status: the builds and the production-mode start were verified from a clean clon
 Web on **Vercel**, API on an always-on host (**Render / Railway / Fly.io**), database on **Neon**.
 Why the API is better on an always-on host: the rate limiter keeps counts in memory (needs one long-lived instance), the Argon2 password library is a native module, Prisma wants a stable connection pool, and milestone M5 adds background workers that poll the database continuously.
 
-1. **Database**: create the Postgres database. Migrations run with `pnpm --filter @niansmail/api db:deploy`.
-2. **API** (Render example): Build `pnpm install --frozen-lockfile && pnpm --filter @niansmail/shared build && pnpm --filter @niansmail/api build`; Start `pnpm --filter @niansmail/api db:deploy && node apps/api/dist/main.js`; health check `/api/v1/health`; run **one** instance.
-3. **Web** (Vercel): New Project → import the repo → **Root Directory `apps/web`** → leave the Build Command at its default (`pnpm run build`; the web build script builds the shared package first) → set the web env vars → Deploy.
-4. Copy the Vercel URL into the API's `WEB_ORIGIN`, redeploy the API.
-5. Check `https://<web>/api/v1/health`, then sign up, verify the email, create a workspace.
+### Runbook: Neon + Render (`render.yaml`) + Vercel
+1. **Database (Neon).** Create a project, region AWS US East (N. Virginia). In *Connect*, turn **Connection pooling off** and copy the connection string: the API is one long-lived process and `prisma migrate deploy` needs a direct connection. It must end with `?sslmode=require`; adding `&connect_timeout=15` helps when Neon wakes from idle. Keep it secret.
+2. **Mail.** The API will not start in production without a working SMTP setup. For a first test the quickest is a Gmail address with 2-step verification and an *app password* (host `smtp.gmail.com`, port 587, user = the address, `MAIL_FROM` = the same address). For real use, a transactional provider (Resend, Brevo, Postmark, SES, Mailgun) with a verified sender or domain; check the provider's current free limits.
+3. **API (Render).** *New → Blueprint*, connect the GitHub repo, keep the file path `render.yaml`. Render lists the `sync: false` values to fill in: `DATABASE_URL` (step 1), `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (step 2). `ENCRYPTION_KEY`, `SESSION_SECRET` and `PROXY_SECRET` are generated for you. Create it; the first build takes a few minutes. The start command applies database migrations before the API boots.
+4. **Check the API.** Open `https://<service>.onrender.com/api/v1/health`: expect `{"data":{"status":"ok","db":"up",...}}`. In the Render dashboard open the service's *Environment* tab and copy `PROXY_SECRET`.
+5. **Web (Vercel).** Project → Settings → Environment Variables (Production): `API_URL` = `https://<service>.onrender.com` (no trailing slash), `PROXY_SECRET` = the value from step 4, `TRUSTED_PROXY_HOPS` = `1`. Then **Redeploy** (new variables apply only to new deployments).
+6. **Check the whole path.** `https://<web>/api/v1/health` should now return 200 through the web app; then sign up, verify the email, create a workspace.
+7. If the web URL is not `https://email-sequence-eta.vercel.app`, change `WEB_ORIGIN` in `render.yaml` (or in the Render dashboard) to the real URL; add a custom domain or preview URLs comma-separated.
+
+**Free plan caveat.** `render.yaml` sets `plan: free`. A free Render service sleeps after 15 minutes without traffic and takes about a minute to wake, so the first request after a pause can time out (retrying works). Change the instance type in the Render dashboard for an always-on API; this matters more once background workers arrive in M5. The in-memory rate limiter also assumes one instance.
 
 ## Vercel "Services" (one project for web and API)
 Vercel can detect `apps/api` (NestJS) and `apps/web` (Next.js) and offers a multi-service project that needs a root `vercel.json`. Not recommended yet, for two reasons:
@@ -43,10 +48,15 @@ If you still choose it: use "Import single project" twice (web with root `apps/w
 - Vercel Hobby is for non-commercial use; a business product needs Pro.
 - Preview deployments get different URLs; add them to `WEB_ORIGIN` or their requests are rejected.
 - CSV export streams through a Vercel function and stops at the function's time limit.
-- `MAIL_FROM` must be a verified sender at your provider, or mail is rejected (the API logs the failure and the user-facing request still succeeds).
+- `MAIL_FROM` must be a verified sender at your provider, or mail is rejected. Sign-up and forgot-password still succeed and the failure is logged (reason and SMTP code, never the recipient); "Resend verification" and invitations answer 503 with a plain message, and a failed invitation email leaves no pending invitation behind.
+- Render sets `NODE_ENV=production` at runtime only. The build command installs with `NODE_ENV=development` on purpose: with production, pnpm would skip the build tools.
+- Node version: Render's default is newer than the Node 20 used for local verification. If the build or boot fails on the Node version, set `NODE_VERSION` in the Render environment (the API requires Node 20 or newer).
 - Keep every secret in the host's environment settings, never in the repo.
 
 ## Troubleshooting
 - **`Module not found: Can't resolve '@niansmail/shared'` during the web build**: the shared package is compiled into a git-ignored `dist/` folder, and a web-only build never creates it. Fixed in the web `build` script (it runs `pnpm --filter @niansmail/shared build` first). If you override the Build Command in Vercel, keep that step.
 - **`/login` or `/signup` shows "The server could not be reached" (or a protected page shows "We couldn't load this page")**: the web app is up but cannot reach the API. Check `https://<web>/api/v1/health`: a 502 means the API is not deployed, is asleep, or the web project's `API_URL` is missing or wrong (it defaults to `http://localhost:4000`, which only exists on your own machine). Deploy the API first (steps 1-2), set `API_URL` to its public https URL, then redeploy the web project (Vercel applies new environment variables only to new deployments).
+- **Render build fails with `pnpm: command not found`**: put `corepack enable &&` in front of the build command (the repo pins pnpm through `packageManager`). Render's docs describe pnpm as supported; this has not been exercised on a real Render build yet.
+- **API crashes at boot with `Invalid environment configuration. Problem keys: ...`**: the named variables are missing or malformed (`ENCRYPTION_KEY` must decode to 32 bytes, `SESSION_SECRET` and `PROXY_SECRET` need at least 16 characters, `SMTP_HOST` and `MAIL_FROM` are required). Values are never printed.
+- **Forms fail with "This origin is not allowed to make requests." (403)**: `WEB_ORIGIN` does not exactly match the address in the browser's address bar (scheme, host, no trailing slash).
 

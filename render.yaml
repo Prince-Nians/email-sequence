@@ -1,0 +1,41 @@
+# Render Blueprint for the NiansMail API. The web app is deployed separately on Vercel; the database is Neon.
+# Steps are in DEPLOYMENT.md. Render prompts for every `sync: false` value the first time the Blueprint is created.
+services:
+  - type: web
+    name: niansmail-api
+    runtime: node
+    region: virginia            # US East, next to Vercel's default functions region (iad1). Cannot be changed later.
+    plan: free                  # Sleeps after 15 minutes without traffic and takes about a minute to wake. Change the instance type in the dashboard to stop that.
+    autoDeployTrigger: commit   # redeploy on every push to the connected branch
+    healthCheckPath: /api/v1/health
+    # NODE_ENV=development is for the install only: with NODE_ENV=production pnpm would skip devDependencies (Nest CLI, Prisma CLI, TypeScript), which the build needs.
+    buildCommand: NODE_ENV=development pnpm install --frozen-lockfile && pnpm --filter @niansmail/shared build && pnpm --filter @niansmail/api build
+    # Applies pending database migrations, then starts the API. Uses the Prisma binary directly so pnpm is not needed at runtime.
+    startCommand: cd apps/api && ./node_modules/.bin/prisma migrate deploy && node dist/main.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0          # listen on all interfaces so Render's router can reach the service; the API still only trusts client IPs vouched for by PROXY_SECRET
+      - key: WEB_ORIGIN
+        value: https://email-sequence-eta.vercel.app   # must exactly equal the public web URL; comma-separate more (custom domain, previews)
+      - key: DATABASE_URL
+        sync: false             # Neon connection string. Use the direct (non-pooled) one, with ?sslmode=require
+      - key: ENCRYPTION_KEY
+        generateValue: true     # base64 256-bit value = the 32 bytes the API requires
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PROXY_SECRET
+        generateValue: true     # copy this value into the Vercel project's PROXY_SECRET
+      - key: MAIL_TRANSPORT
+        value: smtp
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"            # use 465 only if your provider requires implicit TLS
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false             # e.g. NiansMail <hello@yourdomain.com>; must be a sender your provider has verified
