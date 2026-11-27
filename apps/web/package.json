@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "dev:alt": "next dev -p 3100",
-    "build": "next build",
+    "build": "pnpm --filter @niansmail/shared build && next build",
     "start": "next start -p 3000",
     "start:alt": "next start -p 3100",
     "typecheck": "tsc --noEmit",
