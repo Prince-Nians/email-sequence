@@ -1,0 +1,974 @@
+# MASTER PRODUCT BUILD PROMPT
+## Build a Complete Multichannel Sales Engagement & Outreach Automation SaaS
+
+Act as a World-Class SaaS Product Architect, Senior UI/UX Designer, Product Manager, System Architect, and Senior Full-Stack Engineer.
+
+I want you to help me plan, design, architect, and develop a complete SaaS product inspired by the functionality of:
+
+1. https://reply.io/
+2. https://instantly.ai/
+3. https://www.apollo.io/
+4. https://zapmail.ai/
+
+I personally use these platforms and understand their workflows. I want to combine their most useful capabilities into one unified, modern, powerful, and extremely easy-to-use product.
+
+**Important:** Zapmail.ai is my primary design inspiration. I particularly like its interface, visual hierarchy, simplicity, layouts, spacing, and overall user experience.
+
+Use these products as functional and visual references. Create our own product identity, components, and implementation rather than copying proprietary branding or assets.
+
+I will also attach multiple screenshots of the reference platforms. These screenshots are extremely important. Analyze them carefully to understand the layouts, workflows, sequence builders, campaign creation processes, settings, filters, triggers, and individual UI components.
+
+Do not ignore the attached screenshots.
+
+---
+
+# 1. PRODUCT VISION
+
+We are building an all-in-one Sales Engagement and Multichannel Outreach Automation Platform.
+
+The platform should allow users to:
+
+- Connect their own email mailboxes.
+- Manage multiple email accounts.
+- Monitor mailbox health and deliverability.
+- Run mailbox warm-up where supported and compliant.
+- Create email campaigns and sequences.
+- Build automated workflows.
+- Add multiple steps to a sequence.
+- Add conditions, filters, triggers, delays, and branching logic.
+- Send personalized email campaigns.
+- Integrate LinkedIn, WhatsApp, SMS, and other communication channels.
+- Manage prospects and leads.
+- Import and organize contact databases.
+- Track campaign performance.
+- Manage bounced emails, unsubscribes, and suppression lists.
+- Automate follow-ups based on prospect behavior.
+- Manage everything through a centralized dashboard.
+
+The product should be powerful enough for advanced sales teams but simple enough for a non-technical user to create and launch a campaign without needing technical knowledge.
+
+The most important objective is:
+
+**Make campaign and sequence creation incredibly simple, visual, flexible, and intuitive.**
+
+A user should be able to create a complete multichannel outreach workflow without feeling overwhelmed.
+
+---
+
+# 2. CORE PRODUCT MODULES
+
+Design the application around the following modules.
+
+## A. Authentication & Onboarding
+
+Build:
+
+- Sign up.
+- Login.
+- Forgot password.
+- Email verification.
+- Organization/workspace creation.
+- Team invitations.
+- User profile.
+- Onboarding wizard.
+
+After login, guide users through connecting their first mailbox and configuring their workspace.
+
+## B. Mailbox Management
+
+This is one of the most important modules.
+
+Users should be able to connect their own mailboxes to the platform.
+
+Support architecture for:
+
+- Gmail / Google Workspace.
+- Outlook / Microsoft 365.
+- SMTP / IMAP.
+- Other supported email providers.
+
+Features:
+
+- Connect mailbox.
+- OAuth authentication where supported.
+- SMTP/IMAP configuration.
+- Multiple mailbox management.
+- Mailbox connection status.
+- Sender name and email.
+- Daily sending limits.
+- Sending schedules.
+- Sending delays.
+- Email account health.
+- Bounce monitoring.
+- Reply monitoring.
+- Connection testing.
+- Disconnect mailbox.
+- Reconnect mailbox.
+- Mailbox-level configuration.
+
+Each connected mailbox should have its own settings.
+
+Users should be able to assign multiple mailboxes to campaigns and distribute sending across them according to configurable limits.
+
+Never expose mailbox credentials or tokens in the frontend.
+
+## C. Email Warm-up
+
+Create a dedicated mailbox warm-up module.
+
+Features:
+
+- Enable/disable warm-up.
+- Warm-up configuration.
+- Daily warm-up volume.
+- Gradual volume increases.
+- Sending and receiving activity monitoring.
+- Warm-up performance dashboard.
+- Mailbox health indicators.
+- Warm-up history.
+- Individual mailbox controls.
+- Warm-up schedules.
+- Error monitoring.
+
+Build the architecture so warm-up can use a legitimate, configurable provider integration or an appropriately controlled mailbox network.
+
+Do not assume that warm-up guarantees inbox placement or bypasses provider spam protections. Include provider policies, rate limits, and abuse safeguards.
+
+## D. Campaigns / Sequences
+
+Campaigns and sequences are essentially the same core concept in our platform.
+
+A user should be able to create a campaign and build a sequence containing multiple actions and steps.
+
+Example:
+
+Campaign Name: SaaS Founders Outreach
+
+Step 1: Send Email
+Wait 2 Days
+Step 2: Check Whether Prospect Replied
+
+If YES:
+- Stop campaign for that prospect.
+
+If NO:
+- Continue to Step 3.
+
+Step 3: Send Follow-up Email
+
+Wait 3 Days.
+
+Step 4: LinkedIn Connection Request.
+
+Wait 2 Days.
+
+Step 5: Send WhatsApp Message (where supported and consent requirements are met).
+
+This is only an example. The system should support much more complex workflows.
+
+### Campaign creation flow
+
+Design a simple, guided campaign creation experience:
+
+1. Campaign name.
+2. Select audience/prospect list.
+3. Select sending mailbox or mailboxes.
+4. Configure sending settings.
+5. Build the sequence.
+6. Configure tracking and safety settings.
+7. Review campaign.
+8. Launch or schedule.
+
+Users should also be able to save campaigns as drafts.
+
+### Sequence Builder
+
+This is the heart of the entire application.
+
+Create a highly intuitive visual sequence builder.
+
+Users should be able to:
+
+- Add steps.
+- Remove steps.
+- Duplicate steps.
+- Reorder steps.
+- Edit individual steps.
+- Add delays.
+- Add conditions.
+- Add filters.
+- Add triggers.
+- Add branching paths.
+- Add multiple communication channels.
+- Pause and resume steps.
+- Save workflows.
+- Preview the entire sequence.
+
+Each step should be represented as a clean visual card or node.
+
+Provide a clear Add Step interaction.
+
+### Supported step types
+
+**Email actions**
+- Send email.
+- Follow-up email.
+- Reply-based email.
+- Email with personalization.
+- Email template.
+
+**LinkedIn actions**
+- Visit profile.
+- Send connection request.
+- Send message.
+- Follow profile.
+
+LinkedIn actions must use permitted integrations or user-authorized workflows and respect platform restrictions. Do not implement unauthorized scraping or prohibited automation.
+
+**WhatsApp actions**
+- Send WhatsApp message.
+- Send approved template.
+- Check delivery status.
+- Handle inbound responses.
+
+Use the official WhatsApp Business Platform or authorized providers.
+
+**SMS actions**
+- Send SMS.
+- Check delivery status.
+- Handle replies.
+- Support provider integrations.
+
+**Workflow actions**
+- Wait/delay.
+- Add tag.
+- Remove tag.
+- Update prospect field.
+- Move prospect to another campaign.
+- Webhook.
+- Internal notification.
+- Assign prospect to team member.
+- End sequence.
+
+### Conditions and branching
+
+Allow users to create IF/ELSE logic.
+
+Examples:
+
+- If email opened.
+- If email clicked.
+- If prospect replied.
+- If email bounced.
+- If LinkedIn connection accepted.
+- If WhatsApp message received.
+- If SMS response received.
+- If custom field matches.
+- If prospect belongs to a specific segment.
+- If a tag exists.
+- If prospect meets a particular filter.
+
+Example:
+
+IF prospect replied:
+    Stop campaign.
+
+ELSE:
+    Wait 2 days.
+    Send follow-up.
+
+Support AND/OR conditions and nested condition groups where appropriate.
+
+Make conditional logic visually understandable.
+
+### Triggers
+
+Support triggers such as:
+
+- Prospect added to list.
+- Prospect enrolled in campaign.
+- Email reply received.
+- Link clicked.
+- Meeting booked.
+- Tag added.
+- Custom field updated.
+- Webhook received.
+- Date-based trigger.
+- External application event.
+
+### Sequence settings
+
+Every campaign should have dedicated settings:
+
+- Campaign timezone.
+- Sending days.
+- Sending hours.
+- Daily sending limits.
+- Sending interval.
+- Randomized delays within configured limits.
+- Mailbox rotation.
+- Follow-up rules.
+- Stop-on-reply.
+- Stop-on-bounce.
+- Stop-on-unsubscribe.
+- Duplicate prevention.
+- Prospect re-enrollment rules.
+- Tracking preferences.
+- Campaign pause/resume.
+- Schedule and launch controls.
+
+---
+
+# 3. LEADS & PROSPECT MANAGEMENT
+
+Create a dedicated prospect management system.
+
+Features:
+
+- Contact database.
+- Company database.
+- CSV import.
+- CSV export.
+- Bulk actions.
+- Custom fields.
+- Tags.
+- Lists.
+- Segments.
+- Duplicate detection.
+- Contact activity timeline.
+- Campaign enrollment history.
+- Communication history.
+- Prospect status.
+- Search and filters.
+
+Support data acquisition through our own database and third-party data providers.
+
+Design the architecture so additional enrichment and lead-data providers can be integrated later.
+
+---
+
+# 4. FILTERS & SEGMENTATION
+
+Create a powerful filtering system.
+
+Users should be able to filter prospects based on:
+
+- Name.
+- Email.
+- Company.
+- Job title.
+- Industry.
+- Country.
+- Location.
+- Company size.
+- Website.
+- Tags.
+- Custom fields.
+- Campaign status.
+- Email engagement.
+- Bounce status.
+- Reply status.
+- Lead source.
+
+Allow users to combine filters using AND/OR operators.
+
+Provide saved filters and dynamic segments.
+
+The filtering interface should be simple, even when the underlying logic is advanced.
+
+---
+
+# 5. BOUNCE MANAGEMENT & EMAIL DELIVERABILITY
+
+This needs its own dedicated module.
+
+Create a centralized bounce management system.
+
+Support:
+
+- Hard bounce detection.
+- Soft bounce detection.
+- Invalid email detection.
+- Suppression lists.
+- Unsubscribe management.
+- Spam complaint monitoring.
+- Automatic campaign stopping for bounced contacts.
+- Bounce categorization.
+- Bounce history.
+- Bounce-rate reporting.
+- Mailbox-level bounce reports.
+- Campaign-level bounce reports.
+- Configurable sending safeguards.
+
+Provide configurable bounce thresholds and campaign pause rules.
+
+Never continue sending to permanently invalid, unsubscribed, or suppressed recipients.
+
+Support global and workspace-level suppression lists.
+
+Respect email provider policies, applicable anti-spam laws, and recipient consent requirements.
+
+---
+
+# 6. MULTICHANNEL INTEGRATIONS
+
+The product should be designed with a modular integration architecture.
+
+Channels:
+
+1. Email.
+2. LinkedIn.
+3. WhatsApp.
+4. SMS.
+5. Future communication channels.
+
+Each channel should have:
+
+- Connection management.
+- Authentication.
+- Channel-specific settings.
+- Message templates.
+- Delivery status.
+- Activity logs.
+- Error handling.
+- Rate limits.
+- Channel-specific compliance requirements.
+
+The sequence builder should make it possible to combine different channels in one campaign.
+
+Example:
+
+Email → Wait → LinkedIn → Wait → Email → WhatsApp.
+
+Only execute channel actions when the corresponding integration is connected, authorized, and available.
+
+---
+
+# 7. ANALYTICS & REPORTING
+
+Build a comprehensive analytics dashboard.
+
+Overall dashboard:
+
+- Total prospects.
+- Active campaigns.
+- Emails sent.
+- Emails delivered.
+- Opens.
+- Clicks.
+- Replies.
+- Positive replies.
+- Bounces.
+- Unsubscribes.
+- Meetings booked.
+- Campaign performance.
+
+Campaign-level analytics:
+
+- Total enrolled.
+- Completed.
+- In progress.
+- Paused.
+- Failed.
+- Emails sent.
+- Replies.
+- Opens.
+- Clicks.
+- Bounce rate.
+- Conversion rate.
+
+Mailbox analytics:
+
+- Sending volume.
+- Daily activity.
+- Bounce rate.
+- Reply rate.
+- Connection status.
+- Warm-up activity.
+- Error history.
+
+Include useful charts, filters, date ranges, and export options.
+
+Clearly distinguish delivered, opened, clicked, and replied metrics. Account for privacy-related tracking limitations.
+
+---
+
+# 8. SETTINGS
+
+Build a complete settings section.
+
+Include:
+
+- Personal profile.
+- Workspace settings.
+- Team management.
+- Roles and permissions.
+- Connected mailboxes.
+- Integrations.
+- Warm-up settings.
+- Sending settings.
+- Campaign defaults.
+- Bounce settings.
+- Tracking settings.
+- Notification settings.
+- API keys.
+- Webhooks.
+- Billing and subscription.
+- Security settings.
+- Audit logs.
+
+---
+
+# 9. UI/UX DESIGN DIRECTION
+
+This is extremely important.
+
+My preferred visual reference is:
+
+https://zapmail.ai/
+
+Study the reference screenshots I attach.
+
+I like the following design principles:
+
+- Minimal and modern SaaS interface.
+- Clean dashboard.
+- Professional typography.
+- Excellent spacing.
+- Simple navigation.
+- Organized sidebars.
+- Subtle borders.
+- Beautiful cards.
+- Clear visual hierarchy.
+- Clean tables.
+- Intuitive forms.
+- Modern dropdowns.
+- Well-designed modals.
+- Consistent buttons.
+- Beautiful empty states.
+- Helpful tooltips.
+- Clear status indicators.
+- Responsive layouts.
+
+The application should feel like a premium, modern SaaS product.
+
+Avoid:
+
+- Cluttered dashboards.
+- Excessive colors.
+- Unnecessary gradients.
+- Too many cards.
+- Complicated navigation.
+- Overwhelming forms.
+- Unnecessary animations.
+- Poor spacing.
+- Generic admin-template appearance.
+
+Use Zapmail.ai as the primary visual inspiration while developing our own consistent design system.
+
+### Important screenshot instructions
+
+I am attaching screenshots from the reference platforms.
+
+Analyze each screenshot and identify:
+
+1. Which module it belongs to.
+2. Its purpose.
+3. Its layout.
+4. Its components.
+5. Its user interactions.
+6. Its navigation flow.
+7. Its functionality.
+8. How we can implement an equivalent experience.
+
+Do not merely create something that looks similar.
+
+Understand the actual workflow represented by each screenshot and implement its functionality.
+
+If multiple screenshots show different stages of the same workflow, connect them into one complete user journey.
+
+---
+
+# 10. SEQUENCE BUILDER UX REQUIREMENTS
+
+Spend special attention on this module.
+
+The sequence builder must be one of the best parts of the product.
+
+It should support:
+
+- Vertical sequence visualization.
+- Add-step buttons between steps.
+- Drag-and-drop reordering.
+- Step editing panels.
+- Conditional branches.
+- IF/ELSE paths.
+- Delay nodes.
+- Channel-specific nodes.
+- Branch merging where logically valid.
+- Workflow validation.
+- Unsaved-change warnings.
+- Undo/redo where practical.
+- Workflow preview.
+- Test execution.
+- Save draft.
+- Publish/launch.
+
+A non-technical person should understand the workflow just by looking at it.
+
+Do not force users to write code to build conditions.
+
+Build a visual condition editor.
+
+For example:
+
+IF
+  Email replied = True
+THEN
+  End campaign
+
+ELSE
+  Wait 2 days
+  Send follow-up email
+
+The builder should support advanced use cases without sacrificing simplicity.
+
+---
+
+# 11. TECHNICAL ARCHITECTURE
+
+Design the application with scalability, security, and maintainability in mind.
+
+Before development, evaluate and recommend an appropriate technology stack.
+
+A possible stack:
+
+Frontend:
+- Next.js.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- shadcn/ui.
+- A suitable workflow/graph library.
+
+Backend:
+- Node.js.
+- NestJS or an equivalent scalable backend framework.
+
+Database:
+- PostgreSQL.
+- Redis.
+
+Background processing:
+- BullMQ or an equivalent job-processing system.
+
+Infrastructure:
+- Docker.
+- Cloud deployment.
+- Object storage.
+- Logging and monitoring.
+
+Integrations:
+- Google OAuth.
+- Microsoft OAuth.
+- SMTP/IMAP.
+- Email delivery providers.
+- WhatsApp Business API.
+- SMS providers.
+- Authorized LinkedIn integrations.
+
+These are proposed technologies, not mandatory decisions. Evaluate the actual requirements before finalizing the stack.
+
+### Backend requirements
+
+Build proper:
+
+- REST APIs or a well-defined alternative.
+- Authentication and authorization.
+- Workspace isolation.
+- Role-based access control.
+- Database relationships.
+- Background jobs.
+- Event-driven architecture.
+- Webhooks.
+- Retry mechanisms.
+- Error handling.
+- Audit logging.
+- Rate limiting.
+- API validation.
+- Secure credential storage.
+
+### Sequence execution engine
+
+This is a critical backend component.
+
+Do not implement campaign execution as a simple chain of frontend actions.
+
+Build a persistent workflow execution engine.
+
+It must support:
+
+- Workflow definitions.
+- Individual execution instances.
+- Prospect-level execution state.
+- Step execution history.
+- Scheduled delays.
+- Condition evaluation.
+- Branch selection.
+- Retry policies.
+- Idempotency.
+- Event-based triggers.
+- Pause and resume.
+- Cancellation.
+- Failure handling.
+- Execution logs.
+
+A prospect should be able to progress independently through a campaign.
+
+The system must not restart the entire campaign just because one step fails.
+
+Use background workers and persistent scheduling for delayed actions.
+
+Make sure workflow state survives server restarts.
+
+---
+
+# 12. SECURITY & COMPLIANCE
+
+Security is mandatory.
+
+Implement:
+
+- Secure OAuth token storage.
+- Encrypted credentials.
+- Workspace-level data isolation.
+- Role-based access.
+- Secure API endpoints.
+- Input validation.
+- Audit logs.
+- Rate limiting.
+- Webhook verification.
+- Data retention controls.
+- Secure secrets management.
+
+Also account for:
+
+- GDPR.
+- CAN-SPAM.
+- Applicable Indian data protection requirements.
+- Applicable regional privacy and anti-spam laws.
+- Email provider policies.
+- WhatsApp Business policies.
+- LinkedIn platform restrictions.
+- SMS consent and opt-out requirements.
+
+Include unsubscribe management, consent records, suppression enforcement, and transparent tracking controls.
+
+Do not implement mechanisms intended to evade spam detection, provider limits, or platform restrictions.
+
+---
+
+# 13. PRODUCT NAVIGATION
+
+Propose a clean application navigation structure.
+
+Suggested starting structure:
+
+**Main Sidebar**
+
+- Dashboard
+- Campaigns
+- Sequence Builder
+- Leads / Prospects
+- Lists
+- Mailboxes
+- Warm-up
+- Analytics
+- Integrations
+
+**Workspace / Settings**
+
+- Team
+- Settings
+- Billing
+- Help & Support
+
+You can improve this structure if you identify a more intuitive navigation system.
+
+Avoid unnecessary duplication between Campaigns and Sequence Builder. They should work together as parts of the same experience.
+
+---
+
+# 14. DEVELOPMENT APPROACH
+
+I do not want a superficial demo or a collection of disconnected UI screens.
+
+I want a real, modular, functional SaaS application.
+
+Follow this development process:
+
+### Phase 1: Product understanding
+
+First, analyze:
+
+- All reference platforms.
+- All attached screenshots.
+- The complete feature requirements.
+- The relationships between modules.
+- The main user journeys.
+
+Produce a complete product requirements document.
+
+### Phase 2: Architecture
+
+Prepare:
+
+- System architecture.
+- Database schema.
+- Entity relationships.
+- API structure.
+- Integration architecture.
+- Sequence execution architecture.
+- Background job architecture.
+- Permission model.
+
+### Phase 3: Design system
+
+Define:
+
+- Colors.
+- Typography.
+- Spacing.
+- Components.
+- Navigation.
+- Tables.
+- Forms.
+- Modals.
+- Cards.
+- Sequence builder nodes.
+- Responsive behavior.
+
+### Phase 4: Frontend development
+
+Build the complete application interface.
+
+All major screens should be connected through functional navigation.
+
+All buttons, forms, dropdowns, filters, tables, modals, and interactions should work.
+
+Do not leave dead buttons or decorative controls pretending to be functional.
+
+### Phase 5: Backend development
+
+Implement:
+
+- Authentication.
+- Workspaces.
+- Mailbox connections.
+- Campaign management.
+- Sequence management.
+- Prospect management.
+- Conditions and triggers.
+- Execution engine.
+- Integrations.
+- Analytics.
+- Bounce management.
+- Settings.
+
+### Phase 6: Testing
+
+Test:
+
+- Authentication.
+- Mailbox connection.
+- Campaign creation.
+- Sequence creation.
+- Conditional branches.
+- Delayed execution.
+- Email sending.
+- Reply detection.
+- Bounce handling.
+- Unsubscribe handling.
+- Campaign pause/resume.
+- Error recovery.
+- Multi-user workspace isolation.
+
+---
+
+# 15. IMPORTANT DEVELOPMENT RULES
+
+Follow these rules throughout development:
+
+1. Do not skip requirements.
+2. Do not make assumptions about complex functionality without documenting them.
+3. Do not create unnecessary duplicate modules.
+4. Do not use fake data in production functionality.
+5. Mock external services only during development, with clear interfaces for real integrations.
+6. Never hardcode API keys or credentials.
+7. Do not store sensitive tokens in browser local storage.
+8. Keep the frontend and backend architecture modular.
+9. Use reusable components.
+10. Maintain consistent design patterns.
+11. Ensure responsive layouts.
+12. Add loading, empty, error, and success states.
+13. Add proper form validation.
+14. Document API integrations.
+15. Use database migrations.
+16. Write tests for critical business logic.
+17. Never silently ignore failed workflow executions.
+18. Make the product easy for non-technical users.
+19. Prioritize the sequence builder and mailbox management experience.
+20. Do not sacrifice usability for unnecessary complexity.
+
+---
+
+# 16. WHAT I EXPECT FROM YOU FIRST
+
+Before writing code, carefully study the attached screenshots and this complete product brief.
+
+I want you to produce:
+
+1. A detailed understanding of the product.
+2. A complete module breakdown.
+3. A feature-by-feature requirements document.
+4. A recommended technology stack with reasoning.
+5. A complete database architecture.
+6. A sequence builder architecture.
+7. A backend execution-engine design.
+8. A detailed UI/UX design plan.
+9. A complete application navigation structure.
+10. A phased implementation roadmap.
+
+Identify missing requirements and potential technical challenges.
+
+Do not start randomly building pages without understanding how the entire product fits together.
+
+After presenting the architecture and plan, begin implementation in logical phases.
+
+If you have access to the project repository, inspect the existing codebase before modifying anything. Preserve existing working functionality unless there is a documented reason to change it.
+
+If you are operating in an environment that supports file creation and project editing, create the required files and implement the application directly.
+
+If the task is too large for one context window, maintain a DEVELOPMENT_PLAN.md and PROJECT_STATUS.md file so implementation can continue consistently across sessions.
+
+---
+
+# FINAL PRODUCT EXPECTATION
+
+I want to build a premium, reliable, scalable, and user-friendly SaaS platform that brings together the most useful capabilities of Reply.io, Instantly.ai, Apollo.io, and Zapmail.ai.
+
+The experience should be simple.
+
+The functionality should be powerful.
+
+The architecture should be scalable.
+
+The sequence builder should be flexible.
+
+The design should be inspired primarily by Zapmail.ai.
+
+**Most importantly, think like someone building a real SaaS business, not someone completing a simple coding assignment.**
+
+Every feature should be designed with real users, real workflows, reliability, security, and future scalability in mind.
+
+Let's build this product properly.

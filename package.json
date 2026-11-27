@@ -1,0 +1,21 @@
+{
+  "name": "niansmail",
+  "private": true,
+  "packageManager": "pnpm@10.33.2",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev:api": "pnpm --filter @niansmail/api dev",
+    "dev:worker": "pnpm --filter @niansmail/api dev:worker",
+    "dev:web": "pnpm --filter @niansmail/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md,css}\" --ignore-path .gitignore",
+    "db:migrate": "pnpm --filter @niansmail/api db:migrate",
+    "db:generate": "pnpm --filter @niansmail/api db:generate"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  }
+}

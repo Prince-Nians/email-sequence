@@ -1,0 +1,53 @@
+# AI DEVELOPMENT TOOLKIT & MCP INTEGRATIONS
+
+You have access to specialized development skills, plugins, MCP servers, and external tools.
+
+Use them intelligently throughout the development process.
+
+## Design and Frontend
+- Use /design for product design exploration.
+- Use /frontend-design for high-quality UI implementation.
+- Use /mobbin and provided screenshots for design research and inspiration.
+- Use Figma MCP when available to inspect design files, components, variables, and design tokens.
+- Use Context7 to retrieve current documentation for frontend libraries.
+- Use Playwright to test the actual running application.
+
+## Backend and Architecture
+- Use Context7 for current backend framework and SDK documentation.
+- Use GitHub integration for repository management and code reviews.
+- Use the appropriate PostgreSQL integration for schema inspection and migrations.
+- Use Redis and BullMQ documentation when implementing background jobs.
+- Use Sentry for application error monitoring when configured.
+
+## Development Quality
+- Apply structured feature-development workflows.
+- Follow test-driven development where appropriate.
+- Review significant architectural changes before implementation.
+- Run type checks, linting, and automated tests.
+- Use browser testing for important user journeys.
+- Perform security reviews for authentication, authorization, mailbox credentials, webhooks, and integrations.
+
+## Important Rules
+1. Do not install unnecessary tools or integrations.
+2. Prefer official provider integrations.
+3. Verify external API documentation before implementation.
+4. Never assume a connector is available without checking its connection.
+5. Never expose secrets or credentials.
+6. Use least-privilege permissions.
+7. Do not execute destructive database operations without explicit approval.
+8. Never claim that an integration is working until it has been tested.
+9. Maintain clear documentation of integrations and dependencies.
+10. Keep the architecture independent of individual AI tools so development can continue without them.
+
+Use these tools to improve engineering quality, not simply to increase the number of tools available.
+
+
+/plugin install superpowers@claude-plugins-official
+
+/plugin install feature-dev@claude-plugins-official
+
+/plugin install code-review@claude-plugins-official
+
+/plugin install security-guidance@claude-plugins-official
+
+/plugin install context7@claude-plugins-official

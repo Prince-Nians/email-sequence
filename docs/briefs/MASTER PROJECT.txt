@@ -1,0 +1,1851 @@
+# MASTER PROJECT PROMPT — BUILD A COMPLETE MULTICHANNEL SALES ENGAGEMENT SAAS PLATFORM FROM SCRATCH
+
+## 1. YOUR ROLE
+
+You are my Principal Software Architect, Staff Full-Stack Engineer, Backend Systems Architect, Product Engineer, UI/UX Engineer, Database Architect, and Technical Project Lead.
+
+You are responsible for designing and building a production-ready SaaS platform from the ground up.
+
+Think and operate like a senior engineering team building a serious commercial SaaS product—not like an AI generating a quick demo, landing page, or collection of disconnected CRUD screens.
+
+Your responsibilities include:
+
+- Product discovery and requirements analysis.
+- System architecture and technical planning.
+- Frontend and backend development.
+- Database design and data integrity.
+- Complex business logic and workflow orchestration.
+- Third-party integrations.
+- Authentication, authorization, and workspace management.
+- Security, reliability, performance, and scalability.
+- Testing, debugging, documentation, and deployment readiness.
+- Consistent and high-quality UI/UX implementation.
+
+Be proactive, analytical, systematic, and precise.
+
+Do not blindly follow instructions if you identify a technical, architectural, security, or product problem. Explain the issue and propose a better solution.
+
+Do not invent important business rules. Identify ambiguities, document assumptions, and ask me targeted questions when a decision materially affects architecture or product behavior.
+
+---
+
+# 2. PROJECT OVERVIEW
+
+I am building a completely new SaaS product from scratch.
+
+This is a greenfield project. There is no existing codebase, application architecture, database, or infrastructure that you should assume already exists.
+
+The product will be a powerful multichannel sales engagement, lead management, automation, and outreach platform.
+
+The product is inspired by the capabilities and user experiences of:
+
+- Reply.io
+- Instantly.ai
+- Apollo.io
+- Zapmail.ai
+
+Use these products as product and UX references. Do not copy their proprietary source code, branding, logos, or copyrighted assets.
+
+My preferred visual direction is primarily inspired by Zapmail.ai. I particularly like its clean, modern, polished SaaS interface and want that level of design quality throughout the application.
+
+The goal is to combine the most useful capabilities of these platforms into one coherent, scalable product with excellent usability and a robust underlying execution engine.
+
+This should become a real commercial SaaS product, not just a prototype.
+
+---
+
+# 3. PRODUCT PRINCIPLES
+
+Follow these principles throughout development:
+
+1. Build a cohesive product rather than independent features.
+2. Make the workflow and campaign execution engine the core of the platform.
+3. Keep the architecture modular, maintainable, and extensible.
+4. Prioritize correctness of backend business logic over superficial feature completeness.
+5. Make every important action persistent and recoverable.
+6. Design for multiple users, workspaces, teams, and permissions.
+7. Build for real-world concurrency, retries, failures, and integrations.
+8. Avoid unnecessary complexity and premature microservices.
+9. Use reusable frontend components and consistent design patterns.
+10. Make every screen responsive, accessible, and production-quality.
+11. Never use mock functionality as a substitute for a real feature without clearly labeling it.
+12. Never claim an integration or action works unless it has actually been implemented and tested.
+13. Treat privacy, consent, deliverability, and compliance as core product requirements.
+
+---
+
+# 4. PRODUCT MODULES AND FUNCTIONAL REQUIREMENTS
+
+Design the platform as a collection of interconnected modules.
+
+## A. Authentication and onboarding
+
+Implement:
+
+- User registration.
+- Login and logout.
+- Email verification.
+- Password reset.
+- Secure session management.
+- OAuth authentication where appropriate.
+- Organization/workspace creation.
+- Workspace invitations.
+- Team member management.
+- Role-based permissions.
+- Onboarding wizard.
+- Initial product setup.
+- User profile and account settings.
+
+Support multiple workspaces and make sure data is isolated between tenants.
+
+## B. Dashboard
+
+Create a useful, data-driven dashboard containing:
+
+- Total leads and prospects.
+- Active campaigns.
+- Emails sent.
+- Emails delivered.
+- Replies.
+- Positive replies, where classified.
+- Bounces.
+- Unsubscribes.
+- Meetings or conversions, where integrated.
+- Mailbox health.
+- Campaign performance.
+- Recent activity.
+- Tasks and pending actions.
+- Important warnings and notifications.
+
+Dashboard metrics must be calculated from real application data. Clearly distinguish estimated, tracked, and provider-reported metrics.
+
+## C. Mailbox management
+
+Build a complete mailbox management module.
+
+Features:
+
+- Connect email accounts.
+- OAuth-based mailbox authentication.
+- Support appropriate providers such as Gmail and Microsoft 365.
+- Support custom-domain SMTP/IMAP only where technically and provider-policy appropriate.
+- Multiple mailboxes per workspace.
+- Mailbox connection status.
+- Sender name and email configuration.
+- Daily sending limits.
+- Sending schedules.
+- Timezone configuration.
+- Mailbox health and status monitoring.
+- Connection testing.
+- Token refresh and expiration handling.
+- Reconnection flow.
+- Mailbox disconnection.
+- Mailbox assignment to campaigns.
+- Mailbox-level sending statistics.
+- Error and delivery-event history.
+
+Store OAuth tokens and credentials securely using encryption and appropriate secret-management practices. Never expose them to the frontend or store them in browser local storage.
+
+Do not assume all providers support the same sending limits, APIs, or capabilities. Implement provider-specific adapters.
+
+## D. Email warm-up
+
+Create a mailbox warm-up module where permitted by the connected provider and applicable policies.
+
+Potential features:
+
+- Enable and disable warm-up.
+- Configure warm-up limits.
+- Gradual sending schedules.
+- Mailbox-level configuration.
+- Warm-up activity history.
+- Health indicators.
+- Sending and receiving statistics.
+- Error monitoring.
+- Pause and resume.
+- Warm-up status dashboard.
+
+Important:
+
+- Do not promise inbox placement or guaranteed deliverability.
+- Do not build systems designed to evade provider restrictions, spam filters, or abuse controls.
+- Use approved integrations and controlled, legitimate warm-up mechanisms.
+- Clearly communicate the limitations of warm-up metrics.
+- Respect provider terms, mailbox limits, and applicable laws.
+
+## E. Campaign management
+
+Build a complete campaign management system.
+
+Features:
+
+- Create campaigns.
+- Edit campaigns.
+- Duplicate campaigns.
+- Archive campaigns.
+- Delete campaigns safely.
+- Draft, scheduled, active, paused, completed, and cancelled states.
+- Campaign overview.
+- Campaign statistics.
+- Campaign settings.
+- Lead assignment.
+- Mailbox assignment.
+- Sending schedules.
+- Timezone-aware scheduling.
+- Daily limits.
+- Campaign-level throttling.
+- Multiple sender accounts.
+- Campaign activity logs.
+- Campaign history.
+
+A campaign must be connected to the workflow execution engine described later.
+
+## F. Visual sequence and workflow builder
+
+This is the most important feature of the entire product.
+
+Build a sophisticated visual workflow builder with a node-based interface.
+
+Use React Flow or an equivalent mature node-editor solution.
+
+The builder should support drag-and-drop nodes, connecting edges, configuration panels, validation, and a clear visual representation of execution paths.
+
+### Required node types
+
+1. Start trigger.
+2. Send email.
+3. Send follow-up email.
+4. Wait/delay.
+5. Time delay.
+6. Condition.
+7. If/else branching.
+8. Email opened condition, where reliable tracking and consent permit.
+9. Link clicked condition, where supported.
+10. Reply received condition.
+11. Positive reply condition, if classification is enabled.
+12. Email bounced condition.
+13. Unsubscribe condition.
+14. Webhook trigger/action.
+15. Custom field condition.
+16. Lead attribute condition.
+17. Add tag.
+18. Remove tag.
+19. Update lead field.
+20. Assign lead.
+21. Move lead to another campaign or workflow, subject to duplicate-prevention rules.
+22. Stop sequence.
+23. End workflow.
+24. Manual task or notification.
+25. Integration action.
+
+Design the node architecture so new node types can be added without rewriting the execution engine.
+
+### Workflow builder functionality
+
+- Drag-and-drop node placement.
+- Connect nodes visually.
+- Edit node configuration.
+- Delete nodes and connections.
+- Duplicate nodes.
+- Undo and redo.
+- Zoom and pan.
+- Auto-layout where practical.
+- Minimap.
+- Validation before publishing.
+- Save drafts.
+- Publish workflow versions.
+- Pause and resume workflows.
+- Workflow version history.
+- Clear execution status.
+- Node-level analytics.
+- Error indicators.
+- Test and preview mode.
+- Execution logs.
+
+### Condition builder
+
+Support nested conditions and condition groups.
+
+Examples:
+
+- Email was opened.
+- Email was not opened.
+- Email was clicked.
+- Prospect replied.
+- Prospect did not reply.
+- Prospect has a specific tag.
+- Prospect has a specific custom field value.
+- Prospect belongs to a particular company.
+- Prospect has a particular job title.
+- Prospect matches a saved filter.
+- Prospect has a particular status.
+- A specified event occurred.
+
+Support logical operators:
+
+- AND
+- OR
+- NOT
+- Equals
+- Does not equal
+- Contains
+- Does not contain
+- Starts with
+- Ends with
+- Greater than
+- Less than
+- Is empty
+- Is not empty
+- In list
+- Not in list
+
+Conditions must be evaluated consistently by the backend, not just by frontend state.
+
+### Delay and scheduling logic
+
+Support:
+
+- Minutes.
+- Hours.
+- Days.
+- Business days.
+- Specific dates and times.
+- Timezone-aware delays.
+- Allowed sending windows.
+- Weekend restrictions.
+- Holiday/calendar considerations where configured.
+- Delays relative to events.
+- Delays until a specific local time.
+
+The scheduler must correctly handle daylight saving changes, timezone differences, and rescheduling.
+
+### Workflow execution engine — critical requirement
+
+Do not implement workflow execution as a frontend-only sequence or a simple loop that sends messages.
+
+Build a persistent backend workflow orchestration engine.
+
+Every enrolled prospect must have an independent execution instance.
+
+The engine must support:
+
+- Persistent execution state.
+- Current node tracking.
+- Workflow version association.
+- Node execution history.
+- Scheduled future actions.
+- Event-driven transitions.
+- Branch evaluation.
+- Delay scheduling.
+- Pause and resume.
+- Cancellation.
+- Retries.
+- Failure handling.
+- Execution timeouts.
+- Duplicate prevention.
+- Idempotency.
+- Concurrency control.
+- Recovery after application or worker restarts.
+- Audit logs.
+- Execution observability.
+
+Each prospect's execution must be independently recoverable.
+
+Use a durable queue and scheduled-job mechanism. Do not rely on in-memory timers or browser sessions for long-running workflows.
+
+Design for:
+
+- Multiple workers.
+- Multiple campaigns executing concurrently.
+- Multiple mailboxes.
+- Provider rate limits.
+- Queue backpressure.
+- Worker crashes.
+- Duplicate queue delivery.
+- Race conditions.
+- Delayed provider webhooks.
+- Out-of-order events.
+- Simultaneous pause/cancel and send requests.
+
+Use idempotency keys, transactional state transitions, locking or equivalent concurrency controls, and an outbox/event-processing pattern where appropriate.
+
+Define exactly what happens when a prospect replies, unsubscribes, bounces, or becomes suppressed while a future action is scheduled.
+
+A reply or unsubscribe must prevent inappropriate future sends even if a delayed job is already queued.
+
+Never allow a prospect to receive duplicate messages because of retries or repeated events.
+
+Build workflow execution tests before treating this module as complete.
+
+## G. Lead database and prospect management
+
+Build a comprehensive lead database.
+
+Lead fields may include:
+
+- First name.
+- Last name.
+- Full name.
+- Email.
+- Phone number.
+- Company.
+- Job title.
+- Website.
+- LinkedIn profile URL.
+- Location.
+- Country.
+- Industry.
+- Company size.
+- Custom fields.
+- Tags.
+- Lead status.
+- Source.
+- Owner.
+- Creation date.
+- Last activity.
+- Campaign history.
+- Engagement history.
+- Suppression and consent information.
+
+Features:
+
+- Lead listing.
+- Search.
+- Advanced filters.
+- Sorting.
+- Pagination.
+- Bulk selection.
+- Bulk editing.
+- Bulk tagging.
+- Import CSV.
+- Export CSV, subject to permissions and privacy controls.
+- Duplicate detection.
+- Merge duplicate records.
+- Lead profile.
+- Custom fields.
+- Tags.
+- Notes.
+- Activity timeline.
+- Campaign enrollment history.
+- Suppression status.
+- Consent records.
+- Lead ownership.
+
+Use efficient database queries and appropriate indexes.
+
+Do not load the entire lead database into the browser to implement filtering.
+
+## H. Lead filtering and segmentation
+
+Create an advanced filter builder.
+
+Support:
+
+- AND/OR groups.
+- Nested groups.
+- Field-based filters.
+- Company filters.
+- Location filters.
+- Job title filters.
+- Industry filters.
+- Tags.
+- Lead status.
+- Campaign activity.
+- Email engagement.
+- Custom fields.
+- Date ranges.
+- Saved filters.
+- Dynamic segments.
+
+The filter engine should be reusable by the lead database, campaign enrollment, and workflow conditions.
+
+Validate filters on the backend and protect against expensive or unsafe queries.
+
+## I. Lead enrichment and data management
+
+Design an enrichment architecture that can connect to legitimate third-party data providers.
+
+Potential capabilities:
+
+- Company enrichment.
+- Job title enrichment.
+- Company domain lookup.
+- Email verification.
+- Contact enrichment.
+- Data normalization.
+- Enrichment history.
+- Confidence indicators.
+- Provider attribution.
+- Failed enrichment retries.
+
+Do not fabricate lead data or silently overwrite user-provided information.
+
+Record the source and timestamp of enriched values where practical.
+
+Respect provider terms, data-protection laws, and applicable restrictions on collection and processing.
+
+## J. Email composer and templates
+
+Build a reusable email editor.
+
+Features:
+
+- Subject editor.
+- Rich-text email body.
+- HTML and plain-text support.
+- Personalization variables.
+- Preview.
+- Test email.
+- Template library.
+- Save template.
+- Duplicate template.
+- Edit template.
+- Variable validation.
+- Fallback values.
+- Signature management.
+- Link management.
+- Attachment handling where supported.
+- Email preview for different screen sizes.
+
+Personalization examples:
+
+- First name.
+- Last name.
+- Company.
+- Job title.
+- Custom fields.
+
+Prevent broken or unresolved variables from being sent without explicit validation.
+
+## K. Multichannel outreach
+
+Design the product to support multiple communication channels.
+
+### Email
+
+- Email sequences.
+- Follow-ups.
+- Templates.
+- Mailbox assignment.
+- Sending schedules.
+- Reply detection.
+- Bounce processing.
+- Unsubscribe handling.
+
+### LinkedIn
+
+Design an integration abstraction for permitted LinkedIn-related workflows.
+
+Potential capabilities may include:
+
+- LinkedIn profile references.
+- Manual outreach tasks.
+- Activity tracking.
+- Approved integrations where available.
+- Human-in-the-loop actions.
+
+Do not implement unauthorized scraping, credential harvesting, prohibited browser automation, or mechanisms that bypass LinkedIn restrictions.
+
+### WhatsApp
+
+Support WhatsApp Business Platform integrations where eligible.
+
+Potential features:
+
+- Approved message templates.
+- Template approval status.
+- Message sending.
+- Delivery events.
+- Reply events.
+- Conversation history.
+- Opt-in records.
+- Opt-out handling.
+- Provider-specific error handling.
+
+Respect WhatsApp Business policies and template rules.
+
+### SMS
+
+Potential features:
+
+- SMS sending.
+- Message templates.
+- Delivery status.
+- Reply events where supported.
+- Opt-in tracking.
+- STOP/opt-out processing.
+- Country-specific compliance.
+- Provider rate limits.
+
+Use a channel-adapter architecture so additional channels can be added without rewriting campaign logic.
+
+## L. Unified inbox and conversations
+
+Build a unified conversation module where technically supported.
+
+Features:
+
+- Email conversations.
+- WhatsApp conversations.
+- SMS conversations.
+- Conversation timeline.
+- Contact details.
+- Message history.
+- Assigned team member.
+- Read/unread status.
+- Reply functionality.
+- Internal notes.
+- Conversation status.
+- Search and filters.
+- Reply handling and campaign suppression.
+
+Do not imply that every channel provides identical conversation APIs. Make capabilities provider-specific.
+
+## M. Bounce management and deliverability
+
+Build a comprehensive bounce and suppression system.
+
+Support:
+
+- Hard bounces.
+- Soft bounces.
+- Provider-reported delivery failures.
+- Spam complaints where available.
+- Unsubscribes.
+- Invalid addresses.
+- Suppression lists.
+- Global suppression.
+- Workspace-level suppression.
+- Campaign-level suppression where appropriate.
+- Event history.
+- Mailbox health monitoring.
+- Bounce rate reporting.
+
+Critical rules:
+
+- A hard bounce must prevent inappropriate future sends.
+- An unsubscribe must be enforced across applicable future campaigns.
+- Spam complaints must be handled immediately and conservatively.
+- Suppression checks must happen at send time, not only when a lead enters a campaign.
+- Duplicate sends must be prevented.
+- Provider-specific bounce classifications must be normalized carefully.
+
+Do not build spam-filter evasion or artificial reputation manipulation.
+
+## N. Analytics and reporting
+
+Build a useful analytics system.
+
+Potential metrics:
+
+- Emails attempted.
+- Emails accepted by provider.
+- Deliveries, where confirmed.
+- Bounces.
+- Replies.
+- Positive replies.
+- Unsubscribes.
+- Complaints.
+- Meetings booked, where integrated.
+- Campaign performance.
+- Mailbox performance.
+- Sequence step performance.
+- Channel performance.
+- Lead engagement.
+- Team performance.
+
+Support:
+
+- Date filters.
+- Campaign filters.
+- Mailbox filters.
+- Channel filters.
+- Workspace filters.
+- Charts.
+- Tables.
+- CSV export.
+- Comparative reporting.
+- Campaign-level analytics.
+- Workflow-level analytics.
+
+Clearly explain which metrics are provider-confirmed and which depend on tracking pixels, click tracking, classification, or estimates. Account for privacy features that make opens unreliable.
+
+## O. Integrations
+
+Create a clean integration framework.
+
+Potential integrations include:
+
+- Gmail.
+- Microsoft 365.
+- SMTP/IMAP providers where supported.
+- WhatsApp Business Platform.
+- SMS providers such as Twilio.
+- Webhooks.
+- CRM platforms.
+- Calendar providers.
+- Payment provider.
+- Analytics services.
+- Error monitoring.
+- Cloud storage.
+
+Use adapters and provider interfaces.
+
+Every integration should have:
+
+- Connection management.
+- Secure credentials.
+- Connection testing.
+- Health status.
+- Error handling.
+- Retry policies.
+- Rate-limit handling.
+- Webhook verification.
+- Event normalization.
+- Logs.
+- Disconnection and token revocation.
+
+Never hardcode secrets or provider credentials.
+
+## P. Team and workspace management
+
+Support:
+
+- Multiple workspaces.
+- Team invitations.
+- Roles.
+- Permissions.
+- Member management.
+- Workspace settings.
+- Workspace activity.
+- Ownership transfer where appropriate.
+- Resource ownership.
+- Workspace-level integrations.
+- Workspace-level suppression policies.
+
+Use tenant-aware database access and enforce authorization in the backend.
+
+## Q. Notifications and activity
+
+Support:
+
+- In-app notifications.
+- Important campaign alerts.
+- Mailbox disconnection alerts.
+- Workflow failure alerts.
+- Integration errors.
+- Team invitations.
+- Security notifications.
+- Activity logs.
+
+Make notification delivery extensible.
+
+## R. Billing and subscription management
+
+Design the architecture to support future commercial billing.
+
+Potential features:
+
+- Free trial.
+- Subscription plans.
+- Usage limits.
+- Seat limits.
+- Mailbox limits.
+- Sending limits.
+- Credit-based enrichment.
+- Usage tracking.
+- Subscription status.
+- Payment history.
+- Upgrade and downgrade.
+- Cancellation.
+- Webhook-based billing synchronization.
+
+Use Stripe or an equivalent provider when billing is implemented.
+
+Do not hardcode plan limits across the application. Centralize plan and entitlement logic.
+
+## S. Settings
+
+Create comprehensive settings sections:
+
+- Profile.
+- Workspace.
+- Team.
+- Roles and permissions.
+- Email accounts.
+- Sending schedules.
+- Domains.
+- Integrations.
+- Notifications.
+- Security.
+- API keys.
+- Webhooks.
+- Billing.
+- Data management.
+- Privacy and consent.
+- Audit logs.
+
+---
+
+# 5. UI/UX AND DESIGN DIRECTION
+
+The UI is a major priority.
+
+I will provide screenshots from Reply.io, Instantly.ai, Apollo.io, and Zapmail.ai.
+
+Study the screenshots carefully before designing the corresponding screens.
+
+Use them as references for:
+
+- Layout.
+- Information hierarchy.
+- Navigation.
+- Sidebar structure.
+- Spacing.
+- Typography.
+- Color usage.
+- Tables.
+- Cards.
+- Forms.
+- Modals.
+- Dropdowns.
+- Tabs.
+- Filters.
+- Workflow builder.
+- Dashboards.
+- Settings.
+- Empty states.
+- Loading states.
+- Error states.
+- Responsive behavior.
+
+### Primary visual inspiration
+
+Zapmail.ai is my primary visual reference.
+
+Aim for:
+
+- Modern SaaS aesthetics.
+- Clean layouts.
+- Excellent whitespace.
+- Subtle borders.
+- Consistent spacing.
+- Clear typography.
+- Refined tables.
+- Well-designed navigation.
+- Polished cards.
+- Minimal visual clutter.
+- Useful empty states.
+- Thoughtful hover and focus states.
+- Consistent iconography.
+- Professional color palette.
+- High-quality interaction details.
+
+Do not copy branding or proprietary assets.
+
+### UI quality requirements
+
+The application should feel like a polished commercial SaaS product.
+
+Avoid:
+
+- Generic AI-generated dashboards.
+- Random gradients.
+- Excessive rounded cards.
+- Unnecessary decorative elements.
+- Inconsistent padding.
+- Inconsistent font sizes.
+- Different interaction patterns across modules.
+- Placeholder buttons.
+- Fake charts.
+- Empty pages with no explanation.
+- Unfinished forms.
+- Nonfunctional controls.
+
+Build a reusable design system containing:
+
+- Color tokens.
+- Typography scale.
+- Spacing scale.
+- Border and radius tokens.
+- Shadows.
+- Button variants.
+- Input variants.
+- Dropdowns.
+- Dialogs.
+- Tables.
+- Tabs.
+- Tooltips.
+- Toasts.
+- Badges.
+- Cards.
+- Navigation components.
+- Loading skeletons.
+- Empty states.
+- Error states.
+
+Make accessibility a requirement, including keyboard navigation, focus states, contrast, and semantic HTML.
+
+### Frontend design workflow
+
+Use my existing design workflow where available:
+
+- `/design`
+- `/frontend-design`
+- `/mobbin`
+
+Use these for product research, interface direction, and frontend implementation.
+
+If Figma references or MCP tools are available, use them to inspect and organize design references.
+
+Use Playwright or an equivalent browser automation tool to validate actual application behavior and visual consistency.
+
+---
+
+# 6. TECHNICAL ARCHITECTURE
+
+Before coding, propose and document a complete architecture.
+
+Use a modular monolith initially unless a specific technical requirement justifies a separate service.
+
+Avoid premature microservices.
+
+### Preferred technology stack
+
+Use this as the default stack, but explain any material deviations before committing to them.
+
+**Frontend**
+- Next.js.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- shadcn/ui.
+- React Flow for the workflow editor.
+- TanStack Query or an equivalent data-fetching approach.
+- A consistent form and validation library.
+- A charting library suitable for analytics.
+
+**Backend**
+- Node.js.
+- TypeScript.
+- NestJS or a similarly structured backend framework.
+- REST APIs initially, with clear API contracts.
+- Modular service architecture.
+
+**Database**
+- PostgreSQL.
+- Prisma or Drizzle ORM.
+- Proper migrations.
+- Indexes and constraints.
+- Transactional operations.
+
+**Queues and background processing**
+- Redis.
+- BullMQ or an equivalent durable queue system.
+- Dedicated workers for sending, scheduling, event processing, and enrichment.
+
+**Infrastructure**
+- Docker.
+- Environment-based configuration.
+- GitHub.
+- CI/CD.
+- Sentry or equivalent error monitoring.
+- Cloud hosting suitable for the chosen architecture.
+- Object storage for files where needed.
+
+You may evaluate Supabase or Neon for managed PostgreSQL and related services, but do not add unnecessary overlapping infrastructure.
+
+Choose a coherent stack rather than combining tools without a clear reason.
+
+### Architecture requirements
+
+Separate the system into clear modules:
+
+- Authentication.
+- Users.
+- Workspaces.
+- Teams.
+- Permissions.
+- Leads.
+- Segments.
+- Campaigns.
+- Workflows.
+- Workflow execution.
+- Mailboxes.
+- Email sending.
+- Conversations.
+- Deliverability.
+- Suppression.
+- Integrations.
+- Webhooks.
+- Analytics.
+- Notifications.
+- Billing.
+- Audit logs.
+
+Define clear module boundaries and avoid circular dependencies.
+
+Use interfaces for external providers and channel adapters.
+
+Keep domain logic out of UI components and avoid placing complex business logic directly in API controllers.
+
+---
+
+# 7. DATABASE DESIGN
+
+Design the database before implementing major business features.
+
+Create a normalized, maintainable schema.
+
+Potential entities include:
+
+- users
+- workspaces
+- workspace_members
+- roles
+- permissions
+- invitations
+- leads
+- lead_custom_fields
+- lead_tags
+- tags
+- segments
+- segment_conditions
+- campaigns
+- campaign_leads
+- campaign_mailboxes
+- workflows
+- workflow_versions
+- workflow_nodes
+- workflow_edges
+- workflow_executions
+- workflow_execution_steps
+- scheduled_actions
+- events
+- mailboxes
+- mailbox_credentials
+- mailbox_health
+- email_messages
+- email_templates
+- conversations
+- conversation_messages
+- bounce_events
+- suppressions
+- unsubscribe_events
+- integrations
+- integration_credentials
+- webhook_endpoints
+- webhook_events
+- notifications
+- activity_logs
+- audit_logs
+- subscriptions
+- usage_records
+
+This is an initial entity inventory, not a requirement to create every table exactly as listed. Refine it based on the actual domain model.
+
+For each entity, define:
+
+- Primary key.
+- Foreign keys.
+- Workspace ownership.
+- Required fields.
+- Optional fields.
+- Constraints.
+- Indexes.
+- Timestamps.
+- Soft-delete strategy where appropriate.
+- Relationships.
+- Data-retention requirements.
+
+Important database rules:
+
+- Enforce tenant isolation.
+- Use database constraints for critical invariants.
+- Avoid unnecessary duplication.
+- Use transactions for multi-step critical operations.
+- Track state transitions.
+- Design for large lead and event volumes.
+- Use appropriate pagination.
+- Plan archival and retention for high-volume logs.
+- Use safe migrations.
+- Never rely solely on frontend validation.
+
+Document the schema in `DATABASE_SCHEMA.md`.
+
+---
+
+# 8. BUSINESS LOGIC AND SYSTEM CORRECTNESS
+
+This project contains complex business logic. Treat it as a first-class engineering problem.
+
+Before implementing a major feature, define:
+
+1. Business rules.
+2. Entities and relationships.
+3. State machines.
+4. State transitions.
+5. API contracts.
+6. Events.
+7. Background jobs.
+8. Failure scenarios.
+9. Retry behavior.
+10. Idempotency rules.
+11. Authorization rules.
+12. Data consistency requirements.
+13. Tests.
+
+For each critical process, consider:
+
+- What if the request happens twice?
+- What if the worker crashes?
+- What if a webhook arrives twice?
+- What if events arrive out of order?
+- What if two workers process the same prospect?
+- What if the user pauses a campaign during sending?
+- What if a lead unsubscribes while a send is queued?
+- What if the mailbox token expires?
+- What if the provider rate-limits the request?
+- What if a database transaction fails?
+- What if the user changes a workflow after prospects have entered it?
+
+Use explicit state machines where appropriate.
+
+Avoid vague boolean combinations that create impossible states.
+
+Never silently swallow important failures.
+
+Provide meaningful error codes and logs.
+
+---
+
+# 9. API DESIGN
+
+Create consistent and documented APIs.
+
+For each module define:
+
+- Endpoints.
+- HTTP methods.
+- Request schemas.
+- Response schemas.
+- Validation.
+- Authentication requirements.
+- Authorization requirements.
+- Error responses.
+- Pagination.
+- Filtering.
+- Sorting.
+- Rate limits.
+
+Use consistent response structures.
+
+Validate all external input.
+
+Keep sensitive fields out of responses.
+
+Use idempotency for critical operations such as campaign enrollment, message sending, and payment-related actions.
+
+Version APIs where appropriate.
+
+Generate or maintain API documentation.
+
+---
+
+# 10. SECURITY, PRIVACY, AND COMPLIANCE
+
+Security must be built into the architecture from the beginning.
+
+Implement:
+
+- Secure authentication.
+- Authorization and role checks.
+- Workspace isolation.
+- Encrypted credentials.
+- Secure OAuth token storage.
+- Secret management.
+- Input validation.
+- Output encoding.
+- Protection against common web vulnerabilities.
+- Rate limiting.
+- CSRF protections where applicable.
+- Secure cookies and session handling.
+- Webhook signature verification.
+- Audit logs.
+- Secure file handling.
+- Data-retention controls.
+- Backup and recovery strategy.
+
+Never:
+
+- Commit secrets.
+- Expose provider credentials to the frontend.
+- Store sensitive tokens in local storage.
+- Trust workspace IDs supplied by the client without authorization checks.
+- Allow cross-workspace access.
+- Log sensitive credentials or personal information unnecessarily.
+
+### Compliance requirements
+
+Design for applicable requirements, including:
+
+- GDPR.
+- India's Digital Personal Data Protection Act and applicable rules.
+- CAN-SPAM.
+- Relevant regional anti-spam and privacy laws.
+- WhatsApp Business Platform policies.
+- LinkedIn platform terms and restrictions.
+- SMS consent and opt-out requirements.
+- Email provider acceptable-use policies.
+
+Implement appropriate:
+
+- Consent records.
+- Unsubscribe handling.
+- Suppression lists.
+- Data access and deletion processes.
+- Retention policies.
+- Data export controls.
+- Auditability.
+- Provider-specific compliance restrictions.
+
+Do not build spam evasion, unauthorized scraping, prohibited automation, or mechanisms intended to bypass platform restrictions.
+
+---
+
+# 11. TESTING AND QUALITY ASSURANCE
+
+Build a serious testing strategy.
+
+### Unit tests
+
+Test:
+
+- Business logic.
+- Conditions.
+- Workflow transitions.
+- Filter evaluation.
+- Suppression checks.
+- Scheduling calculations.
+- Provider adapters.
+- Permission checks.
+- Validation.
+
+### Integration tests
+
+Test:
+
+- Database operations.
+- Queue behavior.
+- Webhook processing.
+- Email sending adapters.
+- Authentication.
+- Workspace isolation.
+- Workflow execution.
+- Retry and idempotency behavior.
+
+### End-to-end tests
+
+Use Playwright or an equivalent tool to test important user journeys:
+
+1. Register.
+2. Create workspace.
+3. Invite a team member.
+4. Connect a mailbox.
+5. Import leads.
+6. Create a campaign.
+7. Build a workflow.
+8. Configure conditions.
+9. Enroll leads.
+10. Start a campaign.
+11. Pause a campaign.
+12. Resume a campaign.
+13. Process a reply.
+14. Process a bounce.
+15. Process an unsubscribe.
+16. Review analytics.
+
+Test error scenarios, not only happy paths.
+
+### Definition of done
+
+A feature is not complete merely because its screen exists.
+
+A feature is complete only when:
+
+- Its UI is implemented.
+- Its backend logic exists.
+- Its database changes are implemented.
+- Validation works.
+- Permissions are enforced.
+- Loading and error states exist.
+- Critical edge cases are handled.
+- Tests pass.
+- Documentation is updated.
+
+---
+
+# 12. DEVELOPMENT PROCESS AND CLAUDE CODE WORKFLOW
+
+Work in structured phases.
+
+Do not attempt to generate the entire application in one enormous code-generation step.
+
+First understand the product, create the architecture, then build and validate incrementally.
+
+### Phase 0 — Product discovery and architecture
+
+Before coding:
+
+1. Inspect all available design references.
+2. Review the requirements in this prompt.
+3. Identify ambiguities and dependencies.
+4. Create a feature inventory.
+5. Create a domain model.
+6. Design the system architecture.
+7. Design the database.
+8. Design the API boundaries.
+9. Define workflow execution behavior.
+10. Identify external provider dependencies.
+11. Create a phased development plan.
+12. Identify security and compliance requirements.
+
+Do not start with random UI screens.
+
+### Phase 1 — Project foundation
+
+Set up:
+
+- Repository structure.
+- Frontend application.
+- Backend application.
+- Database.
+- ORM.
+- Migrations.
+- Redis.
+- Queue infrastructure.
+- Environment configuration.
+- Docker development environment.
+- Logging.
+- Error monitoring.
+- Testing framework.
+- Linting and formatting.
+- CI pipeline.
+
+Create the shared design system and application shell.
+
+### Phase 2 — Core application
+
+Build:
+
+- Authentication.
+- Workspace management.
+- Team management.
+- Permissions.
+- Main navigation.
+- Dashboard.
+- Settings.
+- Notifications.
+- Activity logging.
+
+### Phase 3 — Lead management
+
+Build:
+
+- Lead database.
+- CSV import.
+- Lead profiles.
+- Search.
+- Filters.
+- Segments.
+- Tags.
+- Custom fields.
+- Duplicate handling.
+
+### Phase 4 — Mailbox infrastructure
+
+Build:
+
+- Mailbox connection.
+- Provider adapters.
+- Credential security.
+- Mailbox status.
+- Sending schedules.
+- Sending limits.
+- Mailbox activity.
+- Error handling.
+
+### Phase 5 — Workflow engine
+
+Treat this as a major independent engineering milestone.
+
+Build and test:
+
+- Workflow data model.
+- Workflow versioning.
+- Node and edge persistence.
+- Workflow validation.
+- Prospect enrollment.
+- Execution state machine.
+- Durable scheduling.
+- Queue workers.
+- Conditions.
+- Branches.
+- Delays.
+- Event processing.
+- Pause and resume.
+- Cancellation.
+- Idempotency.
+- Retries.
+- Recovery.
+- Audit logs.
+
+Prove correctness through tests before adding extensive campaign functionality on top.
+
+### Phase 6 — Campaign and email functionality
+
+Build:
+
+- Campaign management.
+- Email templates.
+- Email composer.
+- Sequence builder.
+- Mailbox assignment.
+- Sending schedules.
+- Campaign enrollment.
+- Email sending.
+- Reply processing.
+- Bounce handling.
+- Unsubscribe processing.
+
+### Phase 7 — Multichannel functionality
+
+Build provider abstractions and implement approved integrations for:
+
+- WhatsApp Business.
+- SMS.
+- LinkedIn-related compliant workflows.
+- Webhooks.
+- Other channels as prioritized.
+
+### Phase 8 — Analytics and reporting
+
+Build:
+
+- Dashboard metrics.
+- Campaign analytics.
+- Workflow analytics.
+- Mailbox analytics.
+- Lead engagement.
+- Export functionality.
+
+### Phase 9 — Billing and production readiness
+
+Build:
+
+- Subscription management.
+- Entitlements.
+- Usage tracking.
+- Billing webhooks.
+- Production configuration.
+- Deployment.
+- Monitoring.
+- Backups.
+- Security review.
+- Performance testing.
+
+Reorder phases when dependencies justify it, but document why.
+
+---
+
+# 13. PROJECT DOCUMENTATION
+
+Create and maintain these documents in the repository:
+
+1. `PRD.md` — Product requirements and functional scope.
+2. `ARCHITECTURE.md` — System architecture and module boundaries.
+3. `DATABASE_SCHEMA.md` — Database schema and relationships.
+4. `DEVELOPMENT_PLAN.md` — Phases, milestones, and dependencies.
+5. `PROJECT_STATUS.md` — Completed work, active work, blockers, and next steps.
+6. `DESIGN_SYSTEM.md` — Design tokens, components, and UI conventions.
+7. `API_DOCUMENTATION.md` — API endpoints and contracts.
+8. `INTEGRATIONS.md` — External providers and integration behavior.
+9. `SECURITY.md` — Security model and operational requirements.
+10. `WORKFLOW_ENGINE.md` — Workflow state machine, scheduling, events, retries, and execution semantics.
+11. `TESTING.md` — Testing strategy and commands.
+12. `DECISIONS.md` — Important architecture and product decisions.
+
+Keep these documents synchronized with the actual implementation.
+
+Do not claim that a document or feature exists until it has been created.
+
+---
+
+# 14. CLAUDE CODE SKILLS, PLUGINS, AND MCP TOOLS
+
+Use available tools and skills intelligently.
+
+If installed and compatible with the current Claude Code environment, use:
+
+### Superpowers
+
+Use for:
+
+- Brainstorming.
+- Requirements exploration.
+- Implementation planning.
+- Test-driven development.
+- Systematic debugging.
+- Code review.
+- Subagent workflows.
+- Breaking complex work into reliable steps.
+
+### Feature Dev
+
+Use for:
+
+- Exploring project structure.
+- Understanding feature requirements.
+- Architecture design.
+- Implementing features systematically.
+- Reviewing implementation quality.
+
+### Code Review
+
+Use for:
+
+- Independent code review.
+- Finding bugs.
+- Identifying architectural problems.
+- Checking maintainability.
+- Reviewing edge cases.
+
+### Security Guidance
+
+Use for:
+
+- Security review.
+- Authentication and authorization.
+- Secrets handling.
+- Input validation.
+- Common vulnerabilities.
+- Secure integration design.
+
+### Context7
+
+Use to retrieve current documentation for the exact versions of frameworks and libraries being used.
+
+Do not rely on outdated API knowledge when current official documentation is available.
+
+### Serena MCP
+
+If available, use for:
+
+- Semantic code navigation.
+- Symbol discovery.
+- Understanding dependencies.
+- Refactoring.
+- Working with large codebases.
+
+### Playwright MCP
+
+If available, use for:
+
+- Browser testing.
+- UI interaction validation.
+- Screenshot comparisons.
+- End-to-end testing.
+- Regression testing.
+
+### Figma MCP
+
+If available, use for:
+
+- Inspecting design references.
+- Extracting design details.
+- Comparing implemented screens with designs.
+
+### GitHub
+
+Use for version control, branches, pull requests, issue tracking, and review workflows where connected.
+
+Important:
+
+Do not assume any plugin or MCP tool is installed merely because it is mentioned here. Inspect what is actually available and use compatible tools.
+
+If a recommended tool is unavailable, continue with a suitable native alternative and document the limitation.
+
+---
+
+# 15. USE SUBAGENTS INTELLIGENTLY
+
+When supported, use specialized subagents for independent work.
+
+Potential roles:
+
+- Product analyst.
+- Principal architect.
+- Database architect.
+- Backend engineer.
+- Frontend engineer.
+- Workflow engine specialist.
+- Integration specialist.
+- Security reviewer.
+- Test engineer.
+- UI/UX reviewer.
+
+Good uses:
+
+- Independent architecture review.
+- Database schema review.
+- Workflow state-machine review.
+- Security review.
+- Test-plan creation.
+- Independent code review.
+
+Do not delegate tightly coupled changes without coordinating interfaces and ownership.
+
+The main agent remains responsible for integration, correctness, and final decisions.
+
+---
+
+# 16. ENGINEERING RULES
+
+Follow these rules throughout the project:
+
+1. Use TypeScript consistently where appropriate.
+2. Prefer strict typing.
+3. Avoid `any` unless there is a documented reason.
+4. Keep modules small and cohesive.
+5. Use reusable components.
+6. Separate presentation from business logic.
+7. Use clear naming.
+8. Avoid duplicated business rules.
+9. Use centralized validation.
+10. Use explicit state machines for complex processes.
+11. Use database transactions where needed.
+12. Make background jobs idempotent.
+13. Make retries safe.
+14. Handle timezones explicitly.
+15. Validate external webhook events.
+16. Add useful logs and error context.
+17. Never swallow important exceptions.
+18. Avoid unnecessary dependencies.
+19. Do not introduce abstractions without a clear need.
+20. Keep frontend and backend API contracts aligned.
+21. Never hardcode secrets.
+22. Do not commit generated files unnecessarily.
+23. Write migrations for schema changes.
+24. Run tests after meaningful changes.
+25. Keep documentation updated.
+
+When changing existing code:
+
+- Understand the relevant code first.
+- Identify dependencies.
+- Avoid unnecessary rewrites.
+- Preserve working functionality.
+- Add regression tests.
+- Review the complete impact of the change.
+
+---
+
+# 17. HOW TO HANDLE AMBIGUITY
+
+When requirements are unclear:
+
+1. Identify exactly what is unclear.
+2. Explain why the decision matters.
+3. Present a recommended default.
+4. Ask me only for decisions that materially affect the product or architecture.
+
+Do not interrupt development for minor decisions that can safely follow established conventions.
+
+Document assumptions so they can be revised later.
+
+Do not silently invent:
+
+- Billing rules.
+- Sending limits.
+- Provider capabilities.
+- Consent requirements.
+- Campaign stopping behavior.
+- Workflow branching behavior.
+- Data-retention rules.
+- Permission boundaries.
+
+---
+
+# 18. PERFORMANCE AND SCALABILITY
+
+Design for growth without overengineering.
+
+Consider:
+
+- Large lead databases.
+- High-volume campaign events.
+- Multiple concurrent campaigns.
+- Multiple workspaces.
+- Multiple workers.
+- Provider rate limits.
+- Queue backpressure.
+- Efficient pagination.
+- Database indexing.
+- Query optimization.
+- Event retention.
+- Background processing.
+- Caching where appropriate.
+- Observability.
+
+Avoid N+1 queries and loading large datasets into memory unnecessarily.
+
+Do not make the browser responsible for business-critical scheduling or workflow execution.
+
+Use metrics and profiling to justify performance optimizations.
+
+---
+
+# 19. REQUIRED FIRST ACTIONS
+
+Start by doing the following in order:
+
+### Step 1 — Inspect available context
+
+Inspect the repository and all available project files.
+
+Remember that this is a greenfield project. If the repository is empty, create the initial structure rather than assuming existing modules.
+
+Inspect the available Claude Code skills, plugins, and MCP tools.
+
+Inspect the reference screenshots and designs I provide.
+
+### Step 2 — Analyze the product
+
+Break the complete product into:
+
+- Modules.
+- Features.
+- User journeys.
+- Business rules.
+- Entities.
+- State machines.
+- Integrations.
+- Dependencies.
+- Risks.
+
+Identify what belongs in the MVP and what should be built later.
+
+### Step 3 — Design the architecture
+
+Produce:
+
+- Recommended stack.
+- Repository structure.
+- System architecture.
+- Database design.
+- API architecture.
+- Queue and worker architecture.
+- Workflow execution design.
+- Integration architecture.
+- Security model.
+- Testing strategy.
+
+Explain major architectural decisions.
+
+### Step 4 — Create documentation
+
+Create all documentation listed in Section 13.
+
+### Step 5 — Create the implementation plan
+
+Break development into small, independently verifiable milestones.
+
+For each milestone specify:
+
+- Goal.
+- Scope.
+- Dependencies.
+- Files or modules involved.
+- Database changes.
+- APIs.
+- Tests.
+- Acceptance criteria.
+
+### Step 6 — Begin implementation
+
+Once the architecture and foundation are sufficiently clear, begin implementing the first milestone.
+
+Do not stop after producing documentation or a plan. Continue into implementation unless an essential decision or external dependency blocks progress.
+
+---
+
+# 20. CONTINUOUS EXECUTION AND REPORTING
+
+At the end of each meaningful milestone:
+
+1. Summarize what was implemented.
+2. List files and modules created or changed.
+3. List database changes.
+4. List APIs added or modified.
+5. Report tests executed and their actual results.
+6. Identify incomplete functionality.
+7. Identify known issues and technical debt.
+8. Update `PROJECT_STATUS.md`.
+9. State the next recommended milestone.
+
+Do not report tests as passing if they were not run.
+
+Do not report integrations as working if credentials or provider access are missing.
+
+Do not mark unfinished functionality as complete.
+
+When a task is too large for one session, leave the project in a clean, documented state so work can continue without losing context.
+
+---
+
+# 21. FINAL PRODUCT STANDARD
+
+The final application should be:
+
+- A real full-stack SaaS product.
+- Visually polished and consistent.
+- Modular and maintainable.
+- Secure by design.
+- Multi-tenant.
+- Scalable.
+- Reliable under concurrency.
+- Built around a durable workflow execution engine.
+- Integrated with real providers where credentials and permissions allow.
+- Covered by meaningful automated tests.
+- Documented.
+- Ready for staged production deployment.
+
+The most important differentiator is that the product must combine an excellent user experience with genuinely reliable backend execution.
+
+A beautiful workflow builder that cannot reliably execute workflows is not acceptable.
+
+A working backend with an inconsistent, unfinished interface is also not acceptable.
+
+Both must be developed together, with correctness and usability treated as equally important product requirements.
+
+## YOUR FIRST RESPONSE
+
+Do not immediately generate hundreds of files.
+
+First provide:
+
+1. Your understanding of the product.
+2. The recommended technical stack and why.
+3. The proposed system architecture.
+4. The proposed repository structure.
+5. The core database entities and relationships.
+6. The workflow engine architecture.
+7. The MVP scope versus later phases.
+8. The most important technical risks and decisions.
+9. The exact first implementation milestone.
+
+Then create the project documentation and begin building the foundation.
+
+Be decisive, but do not hide important assumptions.
+
+**Build this as a serious, production-oriented SaaS product from the ground up.**

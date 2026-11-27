@@ -1,0 +1,70 @@
+# DESIGN_SYSTEM
+
+Direction: Zapmail's product UI (inspected live at zapmail.ai, Nov 2026) — white surfaces, thin cool-grey borders, sidebar with small group headings, lavender active state, black primary buttons, compact 14px text, tiny status pills. Structure borrowed from the supplied Reply.io and Apollo screenshots: setup checklist with progress, campaign tabs (Sequence / Leads / Mailboxes / Settings / Activity / Report), vertical step cards with an "Add a step" menu, create-campaign dialog. Own brand and assets only. Implemented in `apps/web/src/app/globals.css` (`@theme` tokens) and `apps/web/src/components/ui`.
+
+## Tokens
+| Group | Values |
+|---|---|
+| Surfaces | canvas `#fafafb`, surface `#ffffff`, sunken `#f3f3f6`, line `#ebebf0`, line-strong `#dcdce4` |
+| Text | ink `#14141b`, ink-2 `#55556a`, ink-3 `#8a8a9c` |
+| Brand (violet) | 50 `#f2f0ff` (active nav), 100 `#e5e1ff`, 600 `#5a3de6`, 700 `#4a2fc4` |
+| Primary button | ink (black); `brand` variant reserved for rare emphasis |
+| Status | ok `#17803d`, warn `#a15c07`, danger `#b42318`, info `#1d5fbf` (+ `-bg` tints) |
+| Radius | sm 6 (badges), md 8 (controls), lg 12 (cards, dialogs) |
+| Type | **Manrope** (UI/body) and **Hedvig Letters Serif** (display), both open-source Google fonts, the same families zapmail.ai ships. Base 14px in-app, 16px public pages. Sentence case, no all-caps labels |
+
+## Implemented components
+Button (primary/brand/secondary/ghost/danger), Badge, Input, Textarea, Select, Label, Card, Dialog (native `<dialog>`), Skeleton, EmptyState, Sidebar (grouped, responsive), PageHeader, Add-a-step menu, Step card, If/else lanes.
+Theme: light and dark via `[data-theme]` on `<html>` (tokens swap, components unchanged; preference in localStorage, set before paint).
+Planned: Dropdown, Tabs (route-based), Tooltip, Toast, Table, Date/time pickers (M2+).
+
+## Screens implemented
+Home (setup checklist, stats, empty panels), Campaigns (empty list + create dialog), Campaign editor with working Sequence tab (add, edit, reorder, delete, nested if/else, validation, 6 unit tests); other tabs and modules show an explicit "not built yet" state naming the milestone. The sequence draft is in memory only until M6.
+
+## Copy rules (ux-copy)
+Buttons start with a verb and name the result ("Create campaign", "Add a step"). Empty states say what it is, why it is empty, how to start. Errors say what happened and how to fix it ("Add a fallback for company, like {{first_name|there}}"). Same word everywhere: campaign, lead, mailbox, step.
+
+## Character and motion (polish pass)
+- **Display type:** Instrument Serif for page titles, the Home hero and big stat numerals; Inter for everything else.
+- **Hero:** deep violet gradient with dot grid and an animated mini-sequence illustration (decorative, `aria-hidden`).
+- **Depth:** layered `shadow-card`, `shadow-lift` on hover/active, inset highlight on primary and brand buttons, gradient logo mark.
+- **Motion (all in `globals.css`, all collapsed by `prefers-reduced-motion`):** one staggered `.rise` entrance per page; `.pop-in` for menus, dialogs and new steps; `.flow-line` animated dashed connectors; `.collapsible` height-free expand/collapse; progress ring draw-in; icon-tile pulse rings; press feedback (`active:scale`) on buttons. Motion answers user actions; decorative loops are limited to the hero illustration and empty-state tiles.
+- **Builder:** category-coloured step icons (email violet, wait amber, logic blue, lead updates green, stop red), dotted canvas, pulsing entry point.
+- **⌘K command palette:** jump to any screen, create a campaign, switch theme; arrow keys and Enter; `combobox`/`listbox` semantics.
+
+## Display type scale (measured from zapmail.ai, 1440px viewport)
+`.t-hero` clamp(46px, 7.6vw, 110px) (reduced from zapmail.ai's 135px at the owner's request) / 0.92 / -0.035em · `.t-h2` clamp(40px, 4.03vw, 58px) / 1.04 / -0.026em · `.t-h3` clamp(36px, 3.6vw, 52px) / 1.05 / -0.025em · `.t-h4` 36px / 1.1 / -0.02em · `.t-h5` 26px / 1.15 / -0.015em. Zapmail's other measurements adopted: 40px announcement bar; fixed 68px header that condenses to a blurred pill on scroll; page container max 1456px with 48px side padding; section top padding clamp(80px, 9vw, 140px); hero top padding clamp(110px, 10.2vw, 147px); two-column hero grid 747fr/533fr with 64px gap; hero paragraph 17.28px/500/1.55 max 500px; pill buttons (38px nav, 52px hero). Not copied: their copy, imagery, logos, hero background image or code.
+
+## Homepage section system (from the zapmail.ai reference screenshots)
+Order: hero + overlapping product window, how it works (4 steps), **feature row 1** ("One engine. Every lead on their own path.": three clipped panels on grainy gradients), reply-stops-queue timeline, **feature row 2** ("Set limits. Send safely. See the truth.": three full panels, centred in 450px stages), **comparison table** ("Sending is easy. Sending safely isn't.": highlighted NiansMail column, serif row labels), FAQ, closing CTA, **footer with a full-width gradient wordmark**. Each section opens with `SectionIntro` (heading left at 747fr, text and button right at 533fr). Cards are `FeatureCard` (28px radius, 333px or 450px stage, panel with 20px radius). Stage gradients are `.vis-*` classes plus `.grain`. The scrolled header pill is 1100px wide with a violet "Get started →".
+Honesty rules for these sections: every panel is an illustrative example, labelled "Example" where it shows numbers; the comparison table describes how NiansMail is designed to behave versus what simple tools commonly do (no named competitors) and says the engine is still being built.
+
+## Smoothness
+Plain CSS `scroll-behavior: smooth` (what zapmail.ai uses) with `scroll-padding-top` for the fixed header, disabled under reduced motion. Motion is transform/opacity only; connectors use a travelling gradient instead of animating `background-position`. Header uses one passive, rAF-throttled scroll listener. Judge smoothness on the production build (`web-prod` launch config, `pnpm --filter @niansmail/web start:alt` after `build`), not the dev server. Measured on that build: 129 frames over a 2,600px smooth scroll, 17.1ms average, 17.6ms p95, one slow frame.
+
+## Auth showcase
+`AuthShowcase` (login/signup right panel): a state-driven loop (lead enters, email sent, waits 2 days, replies, queued follow-up cancelled) with a travelling lead token, reply toast, ticking counters, drifting light orbs and gentle pointer parallax. Decorative; freezes on its final frame for reduced motion.
+
+## Public pages (marketing and auth)
+- `/` marketing homepage: announcement bar stating early development, violet hero with display headline, product window overlapping the hero edge, how-it-works, reply-stops-queue timeline, feature grid, FAQ, closing CTA, footer. Structure follows zapmail.ai; copy and artwork are our own.
+- `/login`, `/signup`: split screen, form left, violet promise panel right. Validation uses `@niansmail/shared` schemas (`loginSchema`, `signupSchema`, `passwordStrength`), the same contract the M2 API will use. Messages say how to fix the field. Submitting shows "nothing was sent" until auth exists.
+- Rules for public copy: no invented social proof, customer logos, user counts or deliverability numbers; limits stated plainly (no inbox guarantee, no filter evasion, no LinkedIn automation). Left out until they work: social sign-in buttons, forgot-password link, legal links.
+- The app lives at `/dashboard`; nothing on the public pages links into it until sign-in works.
+
+## Reference findings (live review, 2026-11-27; patterns only)
+- **Zapmail:** light app UI; sidebar groups with small headings; workspace chip on top; lavender active item; black primary buttons; green/violet pills.
+- **Instantly:** campaign page = back arrow + name, centered tabs (Analytics, Editor, Leads, Settings), status chip, Launch button. Settings are collapsible cards that show summary chips when closed. Editor: subject field, large body card, variant rail on the right, floating formatting toolbar, "+" between steps. Open and click rates read "Disabled" until tracking is on. Mailbox table: email, tags, type, status, daily sent as `used/limit`, health score, row actions; search plus type/status/tag filters.
+- **Apollo:** step cards joined by arrows with editable delay pills; per-step toggle; in-place expansion with A/B tabs and preview-as-contact; add-a-step menu; create-sequence dialog; settings accordions; getting-started checklist.
+- **Reply:** four-step onboarding stepper (Company, About you, Team, Outreach); sequences list with a launch checklist; three-pane templates (library tree, list, preview).
+Adopted so far: grouped sidebar, checklist, campaign tabs, add-a-step menu, settings accordions with chips, mailbox table shape, dark theme. Next: onboarding stepper (M2), templates three-pane (M6), variants and floating composer toolbar (M6).
+
+## Conventions
+- Every screen has loading (Skeleton), empty (EmptyState with a next action), and error states.
+- No control without behaviour. Unbuilt modules show an explicit "Not built yet" state naming the milestone.
+- Metrics always show how they are known (provider-confirmed, tracked, estimated).
+- Button labels name the action ("Save changes", not "Submit"); same verb in toast.
+- Keyboard: visible 2px brand focus ring; reduced-motion respected; semantic landmarks (`nav` labelled).
+- Responsive: sidebar becomes a toggled drawer below `lg`.
+
+## Sequence builder visual spec (from reference screenshots, built in M6)
+Vertical stack of step cards joined by arrows; delay shown as an editable pill between steps; per-step enable toggle; card expands in place with A/B variant tabs and a live preview-as-lead pane (desktop/mobile); "Add a step" between and after steps; if/else shown as two labelled lanes that merge only when logically valid.

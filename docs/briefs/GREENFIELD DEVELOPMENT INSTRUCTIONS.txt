@@ -1,0 +1,86 @@
+# NEW PROJECT — GREENFIELD DEVELOPMENT INSTRUCTIONS
+
+This is a completely NEW project. There is no existing codebase that needs to be maintained or modified.
+
+You are responsible for establishing the entire project from scratch.
+
+Do not assume any existing frontend, backend, database, APIs, components, or infrastructure.
+
+## Initial Setup
+
+Before development:
+
+1. Define the complete product architecture.
+2. Recommend the technology stack.
+3. Establish the frontend and backend project structure.
+4. Design the database schema.
+5. Define API conventions.
+6. Establish the design system.
+7. Set up authentication and workspace architecture.
+8. Establish environment configuration.
+9. Configure development and production environments.
+10. Prepare documentation.
+
+## Project Structure
+
+Keep the application modular and maintainable.
+
+Separate concerns into:
+
+- Frontend application.
+- Backend application.
+- Database and migrations.
+- Background workers.
+- Integration adapters.
+- Shared types and utilities.
+- Documentation.
+- Testing.
+
+You may use a monorepo if it is the most suitable architecture.
+
+## Development Instructions
+
+Build this as a production-oriented SaaS application, not a temporary prototype.
+
+Important:
+
+- Start with a working foundation.
+- Build reusable UI components.
+- Use real database persistence.
+- Implement proper authentication.
+- Create functional APIs.
+- Use mock integrations only when external credentials are unavailable.
+- Keep integration interfaces ready for real providers.
+- Never pretend a mocked feature is production-ready.
+- Maintain consistent naming conventions.
+- Add proper error handling and logging.
+- Document setup and deployment instructions.
+
+## Development Continuity
+
+Create these files at the project root:
+
+1. `PRD.md` — Complete product requirements.
+2. `ARCHITECTURE.md` — Technical architecture.
+3. `DATABASE_SCHEMA.md` — Database structure.
+4. `DEVELOPMENT_PLAN.md` — Development phases.
+5. `PROJECT_STATUS.md` — Completed, pending, and ongoing work.
+6. `DESIGN_SYSTEM.md` — UI/UX standards.
+7. `API_DOCUMENTATION.md` — API documentation.
+8. `INTEGRATIONS.md` — Third-party integration specifications.
+
+Update `PROJECT_STATUS.md` whenever a development milestone is completed.
+
+Never sacrifice existing working functionality when adding new modules.
+
+## First Milestone
+
+Do not attempt to build every feature simultaneously.
+
+First, create the project foundation, design system, authentication, workspace, application navigation, and initial dashboard.
+
+Then proceed to mailbox management and the campaign/sequence builder.
+
+The sequence builder must receive special architectural attention because it is the central product feature.
+
+You are building a new SaaS business from zero. Make thoughtful architectural decisions and explain significant trade-offs before implementing them.

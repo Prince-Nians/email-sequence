@@ -1,0 +1,20 @@
+# INTEGRATIONS
+
+Rule: **nothing is "working" until tested with real credentials.** Status column is the source of truth.
+
+| Provider | Purpose | Interface | Auth | Status |
+|---|---|---|---|---|
+| Mock mail | Dev/test of engine | `MailProvider` | none | planned M4 — UI labels it "Development only" |
+| Gmail / Google Workspace | send, read replies, bounces | `MailProvider` via Gmail API | OAuth2 (scopes: gmail.send, gmail.readonly/modify — minimal; Google verification required for restricted scopes) | planned M4, **needs client id/secret** |
+| Microsoft 365 | same | Graph API | OAuth2 (Mail.Send, Mail.ReadWrite offline_access) | planned M4, **needs app registration** |
+| SMTP/IMAP | custom domains | nodemailer / imapflow | encrypted user/pass or app password | planned M4 |
+| WhatsApp Business Platform | template + session messages | `ChannelAdapter` | Cloud API token, webhook verify token | M7; opt-in + approved templates mandatory |
+| Twilio (SMS) | SMS, STOP handling | `ChannelAdapter` | account SID/token | M7 |
+| LinkedIn | manual tasks only | `ChannelAdapter` (task) | none | M7; no automation |
+| Stripe | billing | `BillingProvider` | secret + webhook secret | M9 |
+| Sentry | errors | SDK | DSN env | M1 hook (optional) |
+| Enrichment | company/email verify | `EnrichmentProvider` | per provider | later |
+
+Per-integration checklist: connection mgmt, encrypted creds, test-connection, health status, retry + rate-limit handling, webhook verification, event normalization into `events`, logs, revoke/disconnect.
+
+Provider limits are **configuration, not assumptions**: defaults for daily send caps are conservative and editable; documented provider quotas are cited in code comments at implementation time after verifying official docs (Context7/web).
