@@ -68,3 +68,7 @@ Adopted so far: grouped sidebar, checklist, campaign tabs, add-a-step menu, sett
 
 ## Sequence builder visual spec (from reference screenshots, built in M6)
 Vertical stack of step cards joined by arrows; delay shown as an editable pill between steps; per-step enable toggle; card expands in place with A/B variant tabs and a live preview-as-lead pane (desktop/mobile); "Add a step" between and after steps; if/else shown as two labelled lanes that merge only when logically valid.
+
+## Campaign editor: channel bar and Sending tab
+A four-card **Channels** bar sits under the campaign name and above the tabs (2×2 on phones, 4 across from `lg`). Card anatomy: icon tile in the channel's tone, name, one-line purpose, and a status badge that states the truth today (Email: "No mailbox connected", LinkedIn: "Manual tasks only", WhatsApp and SMS: "Not connected yet"). A count pill appears once a channel is used; the whole card is a button that appends a step for that channel. The **Sending** tab repeats the four channels as full-width cards (status, what the channel needs, steps using it, and an action that is disabled until the channel exists). Rule: a channel that cannot send is shown as such, never as an option that looks ready.
+

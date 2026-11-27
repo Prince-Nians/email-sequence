@@ -1,7 +1,6 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import Link from 'next/link';
 import { useId, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -45,11 +44,7 @@ export function SettingsPanel({ value, onChange }: { value: CampaignSettings; on
 
   return (
     <div className="mx-auto grid max-w-2xl gap-4">
-      <Section title="Mailboxes to send from" subtitle="Emails rotate across the mailboxes you choose, within each one's daily limit." chips={['No mailboxes selected']} defaultOpen>
-        <p className="text-sm text-ink-2">You have not connected a mailbox yet. <Link href="/mailboxes" className="font-medium text-brand-700 underline underline-offset-2">Go to Mailboxes</Link> to connect one, then come back to choose it here.</p>
-      </Section>
-
-      <Section title="Schedule and limits" subtitle="When emails can go out, and how many per day." chips={scheduleSummary(value)}>
+      <Section title="Schedule and limits" subtitle="When messages can go out, and how many emails per day. Which channels and mailboxes send is on the Sending tab." chips={scheduleSummary(value)} defaultOpen>
         <div className="grid gap-5">
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Sending days</legend>

@@ -6,8 +6,9 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label, Select, Textarea } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
+import { UNCONNECTED } from './channels';
 import {
-  addStep, CONDITION_OPTIONS, moveStep, newStep, removeStep, updateConfig, validate,
+  addStep, CONDITION_OPTIONS, moveStep, newStep, removeStep, uid, updateConfig,
   type Issue, type Lane, type Step, type StepType, type Target,
 } from './model';
 import { STEP_GROUPS, STEP_META, summarize, TONE_CLASS } from './step-meta';
@@ -53,7 +54,7 @@ function AddMenu({ onPick, label = 'Add a step', compact }: { onPick: (t: StepTy
         {!compact && label}
       </button>
       {open && (
-        <div id={id} role="menu" className="pop-in absolute top-full z-20 mt-2 max-h-96 w-72 overflow-y-auto rounded-lg border border-line bg-surface p-1.5 shadow-pop">
+        <div id={id} role="menu" className="pop-in absolute top-full z-20 mt-2 max-h-96 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-line bg-surface p-1.5 shadow-pop">
           {STEP_GROUPS.map((g) => (
             <div key={g} className="py-1">
               <p className="px-2 pb-1 text-xs font-medium text-ink-3">{g}</p>
@@ -63,7 +64,10 @@ function AddMenu({ onPick, label = 'Add a step', compact }: { onPick: (t: StepTy
                   <button key={t} type="button" role="menuitem" onClick={() => { onPick(t); setOpen(false); }}
                     className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-sunken">
                     <span className={cn('mt-0.5 grid size-6 shrink-0 place-items-center rounded-md', TONE_CLASS[tone])}><Icon className="size-3.5" aria-hidden /></span>
-                    <span><span className="block text-sm font-medium">{l}</span><span className="block text-xs text-ink-3">{hint}</span></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium">{l}{UNCONNECTED[t] && <Badge className="whitespace-nowrap font-normal">Not connected</Badge>}</span>
+                      <span className="block text-xs text-ink-3">{hint}</span>
+                    </span>
                   </button>
                 );
               })}
@@ -139,6 +143,20 @@ function StepFields({ step, ctx }: { step: Step; ctx: Ctx }) {
           <p className="text-xs text-ink-3">This creates a task for a teammate. Nothing is sent to LinkedIn automatically.</p>
         </div>
       );
+    case 'whatsapp':
+      return (
+        <div className="grid gap-3">
+          <div><Label htmlFor={fid('m')}>Message</Label><Textarea id={fid('m')} value={c.message} onChange={set('message')} placeholder={'Hi {{first_name|there}}, …'} className="min-h-28" /></div>
+          <p className="text-xs text-ink-3">WhatsApp only lets a business start a conversation with a template that WhatsApp has approved. You will pick the template here once a WhatsApp Business number is connected, and only leads who agreed to be messaged are sent to.</p>
+        </div>
+      );
+    case 'sms':
+      return (
+        <div className="grid gap-3">
+          <div><Label htmlFor={fid('m')}>Message</Label><Textarea id={fid('m')} value={c.message} onChange={set('message')} placeholder={'Hi {{first_name|there}}, …'} className="min-h-24" /></div>
+          <p className="text-xs text-ink-3">{c.message?.length ?? 0} characters. Messages over 160 characters are sent as several parts and cost more. When SMS is connected, a lead who replies STOP will not be texted again.</p>
+        </div>
+      );
     case 'stop': return <p className="text-sm text-ink-2">Leads who reach this step leave the sequence and are not contacted again.</p>;
   }
 }
@@ -210,15 +228,10 @@ function StepList({ steps, target, ctx }: { steps: Step[]; target: Target; ctx: 
   );
 }
 
-let counter = 0;
-const uid = () => `s${Date.now().toString(36)}${(counter++).toString(36)}`;
-
-export function SequenceBuilder({ onStats }: { onStats?: (steps: Step[], issues: Issue[]) => void }) {
-  const [steps, setSteps] = useState<Step[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const issues = validate(steps);
-  useEffect(() => onStats?.(steps, issues), [steps]); // eslint-disable-line react-hooks/exhaustive-deps
-
+/** The draft lives in the page (so the channel bar can add steps too); this component only edits it. */
+export function SequenceBuilder({ steps, setSteps, issues, openId, setOpenId }: {
+  steps: Step[]; setSteps: React.Dispatch<React.SetStateAction<Step[]>>; issues: Issue[]; openId: string | null; setOpenId: (id: string | null) => void;
+}) {
   const ctx: Ctx = {
     issues, openId, setOpenId,
     add: (t, i, type) => { const s = newStep(type, uid()); setSteps((p) => addStep(p, t, i, s)); setOpenId(s.id); },
@@ -234,7 +247,7 @@ export function SequenceBuilder({ onStats }: { onStats?: (steps: Step[], issues:
       {steps.length === 0 ? (
         <div className="rounded-lg border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
           <p className="font-medium">Your sequence is empty</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">Start with an email, then add waits and if/else steps so each lead gets the right follow-up.</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">Choose a channel at the top of the page, or use the button below, then add waits and if/else steps so each lead gets the right follow-up.</p>
           <div className="mt-5"><AddMenu onPick={(t) => ctx.add({ parentId: null, lane: 'main' as Lane }, 0, t)} /></div>
         </div>
       ) : (

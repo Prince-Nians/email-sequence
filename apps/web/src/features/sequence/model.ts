@@ -4,7 +4,7 @@
  * until then it lives in memory only.
  */
 export type StepType =
-  | 'email' | 'wait' | 'condition' | 'tag' | 'field' | 'webhook' | 'notify' | 'linkedin_task' | 'stop';
+  | 'email' | 'wait' | 'condition' | 'tag' | 'field' | 'webhook' | 'notify' | 'linkedin_task' | 'whatsapp' | 'sms' | 'stop';
 
 export type Lane = 'main' | 'yes' | 'no';
 export interface Step {
@@ -25,6 +25,10 @@ export const CONDITION_OPTIONS = [
   { value: 'field', label: 'Lead field matches' },
 ] as const;
 
+let counter = 0;
+/** A fresh id for a draft step. */
+export const uid = () => `s${Date.now().toString(36)}${(counter++).toString(36)}`;
+
 export function newStep(type: StepType, id: string): Step {
   const defaults: Record<StepType, Record<string, string>> = {
     email: { subject: '', body: '' },
@@ -35,6 +39,8 @@ export function newStep(type: StepType, id: string): Step {
     webhook: { url: '' },
     notify: { message: '' },
     linkedin_task: { action: 'view_profile', note: '' },
+    whatsapp: { message: '' },
+    sms: { message: '' },
     stop: {},
   };
   const step: Step = { id, type, config: { ...defaults[type] } };
@@ -94,17 +100,24 @@ export function variablesWithoutFallback(text: string): string[] {
 }
 export { VARIABLE };
 
-export function validate(steps: Step[]): Issue[] {
+/**
+ * `unconnected` maps a step type to the message shown when its channel cannot send yet (for example WhatsApp before a
+ * business number is connected). Such a step can be drafted, but it is reported so nobody thinks it will run.
+ */
+export function validate(steps: Step[], opts: { unconnected?: Partial<Record<StepType, string>> } = {}): Issue[] {
   const issues: Issue[] = [];
   const walk = (list: Step[]) => {
     for (const s of list) {
       const c = s.config;
+      const blocked = opts.unconnected?.[s.type];
+      if (blocked) issues.push({ stepId: s.id, message: blocked });
       if (s.type === 'email') {
         if (!c.subject?.trim()) issues.push({ stepId: s.id, message: 'Add a subject line.' });
         if (!c.body?.trim()) issues.push({ stepId: s.id, message: 'Write the email body.' });
         const missing = variablesWithoutFallback(`${c.subject} ${c.body}`);
         if (missing.length) issues.push({ stepId: s.id, message: `Add a fallback for ${[...new Set(missing)].join(', ')}, like {{first_name|there}}.` });
       }
+      if ((s.type === 'whatsapp' || s.type === 'sms') && !c.message?.trim()) issues.push({ stepId: s.id, message: 'Write the message.' });
       if (s.type === 'wait' && !(Number(c.amount) > 0)) issues.push({ stepId: s.id, message: 'Enter a wait time above zero.' });
       if (s.type === 'tag' && !c.tag?.trim()) issues.push({ stepId: s.id, message: 'Enter a tag name.' });
       if (s.type === 'webhook' && !/^https:\/\//.test(c.url ?? '')) issues.push({ stepId: s.id, message: 'Enter an https:// webhook URL.' });

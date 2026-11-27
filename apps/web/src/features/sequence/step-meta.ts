@@ -1,4 +1,4 @@
-import { Bell, Clock, GitBranch, Linkedin, Mail, OctagonX, PenLine, Tag, Webhook, type LucideIcon } from 'lucide-react';
+import { Bell, Clock, GitBranch, Linkedin, Mail, MessageCircle, OctagonX, PenLine, Smartphone, Tag, Webhook, type LucideIcon } from 'lucide-react';
 import type { Step, StepType } from './model';
 
 export type Tone = 'brand' | 'warn' | 'info' | 'ok' | 'neutral' | 'danger';
@@ -12,18 +12,20 @@ export const TONE_CLASS: Record<Tone, string> = {
 };
 
 export const STEP_META: Record<StepType, { label: string; icon: LucideIcon; group: string; hint: string; tone: Tone }> = {
-  email: { label: 'Send email', icon: Mail, group: 'Actions', hint: 'Sent from one of the campaign mailboxes', tone: 'brand' },
-  wait: { label: 'Wait', icon: Clock, group: 'Actions', hint: 'Pause before the next step', tone: 'warn' },
+  email: { label: 'Send email', icon: Mail, group: 'Channels', hint: 'Sent from one of the campaign mailboxes', tone: 'brand' },
+  linkedin_task: { label: 'LinkedIn task', icon: Linkedin, group: 'Channels', hint: 'A person does it, nothing is automated', tone: 'info' },
+  whatsapp: { label: 'Send WhatsApp message', icon: MessageCircle, group: 'Channels', hint: 'Needs a connected WhatsApp Business number', tone: 'ok' },
+  sms: { label: 'Send SMS', icon: Smartphone, group: 'Channels', hint: 'Needs a connected SMS number', tone: 'neutral' },
+  wait: { label: 'Wait', icon: Clock, group: 'Timing', hint: 'Pause before the next step', tone: 'warn' },
   condition: { label: 'If / else', icon: GitBranch, group: 'Logic', hint: 'Send leads down different paths', tone: 'info' },
   tag: { label: 'Add tag', icon: Tag, group: 'Lead updates', hint: 'Label the lead', tone: 'ok' },
   field: { label: 'Update field', icon: PenLine, group: 'Lead updates', hint: 'Set a lead field value', tone: 'ok' },
   webhook: { label: 'Call webhook', icon: Webhook, group: 'Connections', hint: 'Send lead data to another app', tone: 'neutral' },
   notify: { label: 'Notify team', icon: Bell, group: 'Connections', hint: 'Create an in-app notification', tone: 'neutral' },
-  linkedin_task: { label: 'LinkedIn task', icon: Linkedin, group: 'Manual tasks', hint: 'A person does it, nothing is automated', tone: 'info' },
   stop: { label: 'End sequence', icon: OctagonX, group: 'Logic', hint: 'Stop this lead here', tone: 'danger' },
 };
 
-export const STEP_GROUPS = ['Actions', 'Logic', 'Lead updates', 'Connections', 'Manual tasks'];
+export const STEP_GROUPS = ['Channels', 'Timing', 'Logic', 'Lead updates', 'Connections'];
 
 export function summarize(s: Step): string {
   const c = s.config;
@@ -36,6 +38,8 @@ export function summarize(s: Step): string {
     case 'webhook': return c.url?.trim() || 'No URL yet';
     case 'notify': return c.message?.trim() || 'No message yet';
     case 'linkedin_task': return (c.action ?? '').replace(/_/g, ' ');
+    case 'whatsapp':
+    case 'sms': return c.message?.trim() || 'No message yet';
     case 'stop': return 'Lead leaves the sequence';
   }
 }
