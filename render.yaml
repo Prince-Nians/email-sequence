@@ -4,7 +4,7 @@ services:
   - type: web
     name: niansmail-api
     runtime: node
-    region: virginia            # US East, next to Vercel's default functions region (iad1). Cannot be changed later.
+    region: ohio                # Same region as the Neon database (AWS us-east-2): the API makes several database calls per request, so being next to the database matters more than being next to Vercel. Cannot be changed after creation.
     plan: free                  # Sleeps after 15 minutes without traffic and takes about a minute to wake. Change the instance type in the dashboard to stop that.
     autoDeployTrigger: commit   # redeploy on every push to the connected branch
     healthCheckPath: /api/v1/health
