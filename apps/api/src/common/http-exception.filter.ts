@@ -13,6 +13,7 @@ const STATUS_TO_CODE: Record<number, ErrorCode> = {
   404: 'NOT_FOUND',
   409: 'CONFLICT',
   429: 'RATE_LIMITED',
+  503: 'UNAVAILABLE',
 };
 
 /** Normalizes every failure into the documented error envelope. Never leaks stack traces. */
@@ -36,7 +37,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else if (exception instanceof HttpException) {
       const status = exception.getStatus();
       code = STATUS_TO_CODE[status] ?? (status >= 500 ? 'INTERNAL' : 'VALIDATION_ERROR');
-      if (status < 500) message = exception.message;
+      if (status < 500 || status === 503) message = exception.message; // 503 messages are written for the user; other 5xx stay generic
     } else {
       this.logger.error({ err: exception, requestId: req.id }, 'Unhandled exception');
     }

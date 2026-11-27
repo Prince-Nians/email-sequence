@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { LoginInput, MeResponse, SignupInput } from '@niansmail/shared';
 import { AuditService } from '../../common/audit.service';
@@ -6,7 +6,7 @@ import { loadConfig, primaryWebOrigin } from '../../common/config';
 import { PrismaService } from '../../common/prisma.service';
 import { RateLimiter } from '../../common/rate-limiter';
 import { randomToken, sha256 } from '../../common/tokens';
-import { Mailer } from '../mail/mailer';
+import { Mailer, mailErrorSummary } from '../mail/mailer';
 import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
 
@@ -47,7 +47,8 @@ export class AuthService {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('An account with this email already exists. Log in instead.');
       throw e;
     }
-    await this.sendVerification(user.id, user.email);
+    // A mail problem must never undo a sign-up: the account exists, and "Resend" in the app sends the link again.
+    this.sendQuietly(await this.issueVerification(user.id, user.email));
     const created = await this.sessions.create(user.id, meta);
     await this.audit.log({ actorUserId: user.id, action: 'auth.register', targetType: 'user', targetId: user.id, ip: meta.ip });
     return { me: await this.buildMe(user.id, null), ...created };
@@ -75,19 +76,24 @@ export class AuthService {
     await this.audit.log({ actorUserId: userId, action: 'auth.logout', ip: meta.ip });
   }
 
-  private async sendVerification(userId: string, email: string) {
+  /** Creates a fresh verification token (replacing any earlier one) and returns the email that carries it. */
+  private async issueVerification(userId: string, email: string): Promise<Parameters<Mailer['send']>[0]> {
     await this.prisma.emailVerificationToken.deleteMany({ where: { userId, usedAt: null } });
     const token = randomToken();
     await this.prisma.emailVerificationToken.create({ data: { userId, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 24 * HOUR) } });
     const link = `${primaryWebOrigin(loadConfig())}/verify-email?token=${token}`;
-    await this.mailer.send({ to: email, subject: 'Verify your NiansMail email', text: `Confirm your email address to finish setting up your account:\n\n${link}\n\nThis link works for 24 hours. If you did not create an account, ignore this message.` });
+    return { to: email, subject: 'Verify your NiansMail email', text: `Confirm your email address to finish setting up your account:\n\n${link}\n\nThis link works for 24 hours. If you did not create an account, ignore this message.` };
   }
 
   async resendVerification(userId: string) {
     this.limiter.check(`resend:${userId}`, 3, HOUR);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (user.emailVerifiedAt) return;
-    await this.sendVerification(user.id, user.email);
+    try { await this.mailer.send(await this.issueVerification(user.id, user.email)); }
+    catch (err) {
+      this.logger.error(mailErrorSummary(err), 'Failed to send verification email');
+      throw new ServiceUnavailableException('We could not send the email right now. Try again in a few minutes.');
+    }
   }
 
   async verifyEmail(token: string, meta: ClientMeta) {
@@ -133,7 +139,7 @@ export class AuthService {
 
   /** Sends without making the caller wait, so response time does not reveal whether an account exists. */
   private sendQuietly(message: Parameters<Mailer['send']>[0]) {
-    void this.mailer.send(message).catch((err) => this.logger.error({ err }, 'Failed to send email'));
+    void this.mailer.send(message).catch((err) => this.logger.error(mailErrorSummary(err), 'Failed to send email'));
   }
 
   async updateName(userId: string, name: string) {

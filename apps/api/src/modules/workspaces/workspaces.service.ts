@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, type Role } from '@prisma/client';
 import type { z } from 'zod';
 import type { createWorkspaceSchema, updateWorkspaceSchema } from '@niansmail/shared';
@@ -8,7 +8,7 @@ import { PrismaService } from '../../common/prisma.service';
 import { RateLimiter } from '../../common/rate-limiter';
 import { randomToken, sha256 } from '../../common/tokens';
 import { AuthService, type ClientMeta } from '../auth/auth.service';
-import { Mailer } from '../mail/mailer';
+import { Mailer, mailErrorSummary } from '../mail/mailer';
 
 const DAY = 86_400_000;
 const MAX_OWNED = 10;
@@ -21,6 +21,8 @@ const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0
 
 @Injectable()
 export class WorkspacesService {
+  private readonly logger = new Logger(WorkspacesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -127,7 +129,14 @@ export class WorkspacesService {
       return tx.invitation.create({ data: { workspaceId, email, role, tokenHash: sha256(token), invitedBy: actorId, expiresAt: new Date(Date.now() + 7 * DAY) } });
     });
     const link = `${primaryWebOrigin(loadConfig())}/invite?token=${token}`;
-    await this.mailer.send({ to: email, subject: `${clean(inviter.name)} invited you to ${clean(ws.name)} on NiansMail`, text: `${clean(inviter.name)} invited you to join ${clean(ws.name)} as ${role}.\n\nAccept the invitation:\n${link}\n\nThis link works for 7 days.` });
+    try {
+      await this.mailer.send({ to: email, subject: `${clean(inviter.name)} invited you to ${clean(ws.name)} on NiansMail`, text: `${clean(inviter.name)} invited you to join ${clean(ws.name)} as ${role}.\n\nAccept the invitation:\n${link}\n\nThis link works for 7 days.` });
+    } catch (err) {
+      // Do not leave a pending invitation nobody was told about.
+      await this.prisma.invitation.update({ where: { id: invitation.id }, data: { revokedAt: new Date() } });
+      this.logger.error(mailErrorSummary(err), 'Failed to send invitation email');
+      throw new ServiceUnavailableException('We could not send the invitation email right now, so no invitation was created. Try again in a few minutes.');
+    }
     await this.audit.log({ workspaceId, actorUserId: actorId, action: 'invitation.create', targetType: 'invitation', targetId: invitation.id, metadata: { email, role }, ip: meta.ip });
     return { id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt, createdAt: invitation.createdAt };
   }
