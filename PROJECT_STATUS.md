@@ -55,5 +55,8 @@ Not done / not verified:
 - Vercel, Render and Neon deployment has not been completed; the SMTP transport still has not been tested against a live provider.
 Next: M4 Mailboxes.
 
+## Theme default (2026-11-27)
+The site and app now load in light theme regardless of the visitor's system setting; dark is opt-in. Theme toggle added to the marketing header and the auth/onboarding screens (the app sidebar and ⌘K already had one). Verified in the browser with a dark system setting and nothing saved (loads light), toggling to dark on the homepage top to bottom, persistence across pages, the auth toggle, and the mobile header at 375 and 320 px (the new button first made "Log in" wrap; spacing tightened and verified). Visitors who previously chose dark keep it.
+
 ## Open decisions needing owner input
 See DECISIONS.md "Open questions" (warm-up approach, billing/plan limits, unsubscribe scope, re-enrolment, hosting).

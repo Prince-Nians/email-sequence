@@ -7,7 +7,8 @@ import './globals.css';
 const display = Hedvig_Letters_Serif({ subsets: ['latin'], weight: '400', variable: '--font-display-serif', display: 'swap' });
 const sans = Manrope({ subsets: ['latin'], variable: '--font-sans-body', display: 'swap' });
 
-const THEME_INIT = `try{var t=localStorage.getItem('theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}`;
+// Light unless the visitor chose dark with the toggle. The system setting is deliberately not consulted.
+const THEME_INIT = `var t='light';try{if(localStorage.getItem('theme')==='dark')t='dark'}catch(e){}document.documentElement.dataset.theme=t`;
 
 export const metadata: Metadata = {
   title: { default: 'NiansMail', template: '%s · NiansMail' },

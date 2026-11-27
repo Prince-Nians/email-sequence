@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { AuthShowcase } from '@/components/brand/auth-showcase';
 import { LogoMark } from '@/components/brand/logo';
+import { ThemeIconButton } from '@/components/shell/theme-toggle';
 import { cn } from '@/lib/cn';
 
 const PROMISES = [
@@ -15,9 +16,12 @@ export function SplitShell({ children, wide = false }: { children: React.ReactNo
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <div className="flex flex-col px-6 py-6 sm:px-12">
-        <Link href="/" className="flex w-fit items-center gap-2.5" aria-label="NiansMail home">
-          <LogoMark className="size-8" /><span className="text-lg font-semibold tracking-[-0.01em]">NiansMail</span>
-        </Link>
+        <div className="flex items-center justify-between">
+          <Link href="/" className="flex w-fit items-center gap-2.5" aria-label="NiansMail home">
+            <LogoMark className="size-8" /><span className="text-lg font-semibold tracking-[-0.01em]">NiansMail</span>
+          </Link>
+          <ThemeIconButton className="text-ink-2 hover:bg-sunken hover:text-ink" />
+        </div>
         <div className={cn('mx-auto flex w-full flex-1 flex-col justify-center py-10', wide ? 'max-w-xl' : 'max-w-sm')}>{children}</div>
       </div>
       <aside aria-label="About NiansMail" className="hero-glow grain relative hidden overflow-hidden p-10 text-white lg:flex lg:flex-col lg:justify-center">

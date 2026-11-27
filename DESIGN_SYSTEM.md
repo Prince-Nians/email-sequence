@@ -15,7 +15,7 @@ Direction: Zapmail's product UI (inspected live at zapmail.ai, Nov 2026) — whi
 
 ## Implemented components
 Button (primary/brand/secondary/ghost/danger), Badge, Input, Textarea, Select, Label, Card, Dialog (native `<dialog>`), Skeleton, EmptyState, Sidebar (grouped, responsive), PageHeader, Add-a-step menu, Step card, If/else lanes.
-Theme: light and dark via `[data-theme]` on `<html>` (tokens swap, components unchanged; preference in localStorage, set before paint).
+Theme: light and dark via `[data-theme]` on `<html>` (tokens swap, components unchanged). **Light is the default for everyone**; the operating system's dark-mode setting is deliberately not consulted. A visitor opts into dark with the toggle (sun/moon icon button in the marketing header and on the auth and onboarding screens, a labelled row in the app sidebar, and ⌘K); the choice is stored in localStorage and applied before paint.
 Planned: Dropdown, Tabs (route-based), Tooltip, Toast, Table, Date/time pickers (M2+).
 
 ## Screens implemented
