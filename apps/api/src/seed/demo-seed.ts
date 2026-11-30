@@ -4,8 +4,8 @@ import { DEMO_EMAIL_SUFFIX, DEMO_SOURCE, type DemoDataset } from './demo-fixture
 
 type Db = PrismaClient;
 
-export interface SeedCounts { leads: number; skippedLeads: number; customFields: number; tags: number; lists: number; segments: number; notes: number }
-export interface RemoveCounts { leads: number; lists: number; tags: number; segments: number; customFields: number }
+export interface SeedCounts { leads: number; skippedLeads: number; customFields: number; tags: number; lists: number; segments: number; templates: number; notes: number }
+export interface RemoveCounts { leads: number; lists: number; tags: number; segments: number; customFields: number; templates: number }
 
 const lower = (s: string) => s.toLowerCase();
 const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as object).sort(([a], [b]) => a.localeCompare(b))) : x));
@@ -45,12 +45,13 @@ async function existingEmails(db: Db, workspaceId: string, ds: DemoDataset): Pro
 
 /** What a seed would do, without writing anything. */
 export async function planDemoSeed(db: Db, workspaceId: string, ds: DemoDataset): Promise<SeedCounts> {
-  const [have, fields, tags, lists, segments] = await Promise.all([
+  const [have, fields, tags, lists, segments, templates] = await Promise.all([
     existingEmails(db, workspaceId, ds),
     db.customFieldDef.findMany({ where: { workspaceId } }),
     db.tag.findMany({ where: { workspaceId } }),
     db.list.findMany({ where: { workspaceId } }),
     db.segment.findMany({ where: { workspaceId } }),
+    db.emailTemplate.findMany({ where: { workspaceId, deletedAt: null }, select: { name: true } }),
   ]);
   for (const f of ds.customFields) {
     const clash = fields.find((x) => x.key === f.key && x.type !== f.type);
@@ -63,6 +64,7 @@ export async function planDemoSeed(db: Db, workspaceId: string, ds: DemoDataset)
     tags: ds.tags.filter((n) => !tags.some((x) => lower(x.name) === lower(n))).length,
     lists: ds.lists.filter((n) => !lists.some((x) => lower(x.name) === lower(n))).length,
     segments: ds.segments.filter((s) => !segments.some((x) => lower(x.name) === lower(s.name))).length,
+    templates: ds.templates.filter((s) => !templates.some((x) => lower(x.name) === lower(s.name))).length,
     notes: fresh.filter((l) => l.note).length,
   };
 }
@@ -87,6 +89,11 @@ export async function applyDemoSeed(db: Db, t: Pick<Target, 'workspaceId' | 'use
 
     const segRows = await tx.segment.findMany({ where: { workspaceId } });
     await tx.segment.createMany({ data: ds.segments.filter((s) => !segRows.some((x) => lower(x.name) === lower(s.name))).map((s) => ({ workspaceId, name: s.name, filter: s.filter as Prisma.InputJsonValue, createdBy: userId })) });
+
+    const tplRows = await tx.emailTemplate.findMany({ where: { workspaceId, deletedAt: null }, select: { name: true } });
+    await tx.emailTemplate.createMany({
+      data: ds.templates.filter((t) => !tplRows.some((x) => lower(x.name) === lower(t.name))).map((t) => ({ workspaceId, createdBy: userId, name: t.name, category: t.category, subject: t.subject, body: t.body })),
+    });
 
     const have = new Set((await tx.lead.findMany({ where: { workspaceId, email: { in: ds.leads.map((l) => l.email) } }, select: { email: true } })).map((r) => r.email));
     const fresh = ds.leads.filter((l) => !have.has(l.email)).map((l) => ({ ...l, id: randomUUID() }));
@@ -143,7 +150,11 @@ export async function removeDemoData(db: Db, workspaceId: string, ds: DemoDatase
     if ((used[0]?.n ?? 0) === 0) unusedFields.push(f.id);
   }
 
-  const counts: RemoveCounts = { leads: demoIds.length, lists: emptyLists.length, tags: unusedTags.length, segments: segments.length, customFields: unusedFields.length };
+  // A template is the seed's own only while it still has exactly the words the seed gave it; one a person edited is theirs.
+  const templates = (await db.emailTemplate.findMany({ where: { workspaceId, deletedAt: null } }))
+    .filter((t) => ds.templates.some((d) => lower(d.name) === lower(t.name) && d.subject === t.subject && d.body === t.body && d.category === t.category));
+
+  const counts: RemoveCounts = { leads: demoIds.length, lists: emptyLists.length, tags: unusedTags.length, segments: segments.length, customFields: unusedFields.length, templates: templates.length };
   if (!o.apply) return counts;
 
   await db.$transaction(async (tx) => {
@@ -152,6 +163,7 @@ export async function removeDemoData(db: Db, workspaceId: string, ds: DemoDatase
     await tx.tag.deleteMany({ where: { workspaceId, id: { in: unusedTags } } });
     await tx.segment.deleteMany({ where: { workspaceId, id: { in: segments.map((s) => s.id) } } });
     await tx.customFieldDef.deleteMany({ where: { workspaceId, id: { in: unusedFields } } });
+    await tx.emailTemplate.deleteMany({ where: { workspaceId, id: { in: templates.map((t) => t.id) } } });
   }, { timeout: 120_000, maxWait: 30_000 });
   return counts;
 }

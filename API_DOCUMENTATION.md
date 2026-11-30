@@ -58,12 +58,58 @@ Read endpoints need `lead:read` (every role); writes need `lead:write` (owner, a
 
 Filter conditions are the shared DSL (`packages/shared/src/conditions.ts`): rules `{type:'rule', field, operator, value}` and groups `{type:'group', op:'AND'|'OR'|'NOT', children[]}`. Fields are a whitelist (system fields, `tags`, `lists`, and `custom.<key>`).
 
+### Mailboxes (`/workspaces/:id/mailboxes`)
+One provider today, `smtp_imap`: any account reachable over SMTP (sending) and IMAP (reading replies). Gmail, Outlook, Yahoo and Zoho work with an app password; custom domains with their own server settings. Reading a mailbox needs `campaign:read` (every role); everything else needs `mailbox:manage` (member, admin, owner). **No response ever contains the password.**
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/mailboxes` | The workspace's mailboxes (deleted ones are not listed) |
+| POST | `/mailboxes/test` | `{email, password, smtp:{host,port,security,username?}, imap:{…}}`. Connects to both servers and saves nothing. 200 with `{ok, smtp:{ok,message?,detail?}, imap:{…}}` |
+| POST | `/mailboxes` | Same body plus `fromName?`, `dailyLimit?` (1 to 500, default 30). Checks both servers first; if either fails, **400 `VALIDATION_ERROR` with `details` = the check result** and nothing is saved. On success 201 with the mailbox. 409 if the address is already connected; connecting a removed address restores it |
+| GET / PATCH | `/mailboxes/:mid` | PATCH `{fromName?, dailyLimit?}` |
+| POST | `/mailboxes/:mid/test` | Re-checks the saved mailbox with its stored password and records the result. `{mailbox, result}`. A paused mailbox stays paused |
+| POST | `/mailboxes/:mid/pause`, `/resume` | Sets or clears the pause |
+| PUT | `/mailboxes/:mid/credentials` | `{password}`. Checked against both servers first; only saved if it works |
+| DELETE | `/mailboxes/:mid` | The saved password is erased at once; the row is kept (campaign history will point at it) |
+| POST | `/mailboxes/:mid/send-test` | `campaign:write` (members and above). `{to, subject, body, leadId?}`: sends ONE real, labelled test email (`[Test] …`, header `X-NiansMail-Test: 1`, a footer saying it is a test) through that mailbox. Subject and body are templates rendered for a sample lead or the chosen lead; a variable with no value and no fallback, or an unknown variable, is refused (400) and nothing is sent. `to` must be the mailbox's own address or a member of this workspace (else 400). A paused mailbox is refused (409). 200 `{ok, to, subject, messageId?, message?, detail?}`; a send that fails at the mail server is `ok: false` with the reason, not an error status. Limits: 30 an hour per person, 60 an hour per mailbox (429) |
+
+Mailbox: `{id, email, fromName, provider, status: connected|error|paused, statusMessage, dailyLimit, smtp:{host,port,security: ssl|starttls,username}, imap:{…}, lastCheckedAt, pausedAt, createdAt}`. `status` is `paused` if paused, else `connected` or `error` by the last check.
+
+Everything that makes the API connect to a mail server (`test`, connect, re-check, replace password, `send-test`) also needs a **verified email address** (403 otherwise), is limited **per server-and-username across all users** (10 in 10 minutes, 429), and queues at most 8 outbound operations at once per API process (503 `Too many mail connections are being checked right now`). A workspace can have up to 25 mailboxes.
+
+Outbound connection rules (the API opens connections to a server a user names): the host must resolve only to public addresses (all of its addresses are checked, and the connection goes to the checked address), ports must be standard mail ports (SMTP 25, 465, 587, 2525; IMAP 143, 993), the certificate must be trusted, and unencrypted connections are not offered. Check and connect calls are rate limited to 12 a minute per person and 60 an hour per workspace (429). `MAIL_DEV_RELAXED=1` lifts the address, port and certificate rules for local development only and is refused in production.
+
+### Campaign drafts (`/workspaces/:id/campaigns`)
+A saved draft of a sequence. **Nothing runs from a draft**: there is no launch, no scheduler and no enrolment yet (workflow engine, M5, and campaign launch, M6). Reading needs `campaign:read`; creating, saving and deleting need `campaign:write`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/campaigns` | Summaries, newest edit first: `{id, name, status, stepCount, emailCount, mailboxId, updatedAt}` |
+| POST | `/campaigns` | `{name, steps?, settings?, trigger?, mailboxId?}` → 201 with the draft (`version` 1). `mailboxId` must be one of this workspace's mailboxes (400). Up to 200 campaigns per workspace |
+| GET | `/campaigns/:cid` | The whole draft: `{id, name, status, steps, settings, trigger, mailboxId, version, createdAt, updatedAt}` |
+| PUT | `/campaigns/:cid` | The same body **plus `version`** (the one you loaded). A save replaces the whole draft. If the stored version is newer, 409 and nothing changes, so two tabs cannot silently overwrite each other |
+| DELETE | `/campaigns/:cid` | Soft delete |
+
+`steps` is a tree: each step is `{id, type, config, filter?, yes?, no?}` with `type` one of email, wait, condition, filter, tag, field, webhook, notify, linkedin_task, whatsapp, sms, stop; `yes` and `no` are the two branches of a `condition`. Limits: 100 steps in total, branches 6 levels deep, unique step ids, 20,000 characters per field. Schemas: `packages/shared/src/campaigns.ts`. Message templates (`{{first_name|there}}`) are specified in `packages/shared/src/templates.ts`.
+
+### Email templates (`/workspaces/:id/templates`)
+A reusable subject and body with `{{variable|fallback}}` placeholders. Reading needs `campaign:read` (every role); creating, changing, deleting and adding starters need `campaign:write` (members and above).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/templates` | The workspace's templates, newest edit first: `{id, name, category, subject, body, createdAt, updatedAt}` |
+| POST | `/templates` | `{name (≤80), category, subject (≤300, one line), body (≤20,000)}` → 201. Names are unique ignoring case (409). Up to 300 per workspace. The body is stored exactly as written |
+| POST | `/templates/starters` | `{ids: [...]}` copies starter templates (the library in `packages/shared/src/email-templates.ts`) into the workspace. 200 `{added: [...], skipped: [names]}`. A starter whose name is already taken is skipped, never overwritten; an unknown id is a 400 and nothing is added |
+| GET / PUT / DELETE | `/templates/:tid` | PUT replaces name, category, subject and body. DELETE is a soft delete and frees the name |
+
+A saved template is a starting point: using one in a campaign copies its text into the step, so editing or deleting the template later does not change campaigns that used it. Variables and fallbacks are specified in `packages/shared/src/templates.ts`; text in [square brackets] is a prompt to the author and the editor flags any that remain.
+
 Access rule for `/workspaces/:id/*`: non-members, malformed ids and unknown workspaces all return the same 404 `Workspace not found.`; members lacking the permission get 403.
 
 ## Planned (by milestone) — see ARCHITECTURE §6
 M2 is implemented (see above). API keys and idempotency keys are still planned.
 M3 is implemented (see above).
-M4 `/mailboxes`, `/mailboxes/:id/test|reconnect|pause`, `/oauth/:provider/start|callback`.
+M4 is partly implemented (SMTP and IMAP mailboxes, above). Still planned for M4: `/oauth/:provider/start|callback` (Google and Microsoft sign-in, which need app credentials), schedules, health scores.
 M5/6 `/campaigns`, `/campaigns/:id/{start,pause,resume,cancel,duplicate,enroll}`, `/workflows/:id/{draft,publish,versions,validate}`, `/executions/:id/timeline`, `/templates`, `/inbox`.
 Webhooks in: `/webhooks/:provider`. M8 `/analytics/*`. M9 `/billing/*`.
 

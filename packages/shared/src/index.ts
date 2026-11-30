@@ -4,3 +4,7 @@ export * from './conditions';
 export * from './auth';
 export * from './workspaces';
 export * from './leads';
+export * from './mailboxes';
+export * from './templates';
+export * from './campaigns';
+export * from './email-templates';

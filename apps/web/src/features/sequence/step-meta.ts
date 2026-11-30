@@ -1,4 +1,5 @@
-import { Bell, Clock, GitBranch, Linkedin, Mail, MessageCircle, OctagonX, PenLine, Smartphone, Tag, Webhook, type LucideIcon } from 'lucide-react';
+import { Bell, Clock, Filter, GitBranch, Linkedin, Mail, MessageCircle, OctagonX, PenLine, Smartphone, Tag, Webhook, type LucideIcon } from 'lucide-react';
+import { describe, toCondition, type CustomFieldDef } from '@/features/leads/filter-model';
 import type { Step, StepType } from './model';
 
 export type Tone = 'brand' | 'warn' | 'info' | 'ok' | 'neutral' | 'danger';
@@ -18,6 +19,7 @@ export const STEP_META: Record<StepType, { label: string; icon: LucideIcon; grou
   sms: { label: 'Send SMS', icon: Smartphone, group: 'Channels', hint: 'Needs a connected SMS number', tone: 'neutral' },
   wait: { label: 'Wait', icon: Clock, group: 'Timing', hint: 'Pause before the next step', tone: 'warn' },
   condition: { label: 'If / else', icon: GitBranch, group: 'Logic', hint: 'Send leads down different paths', tone: 'info' },
+  filter: { label: 'Filter', icon: Filter, group: 'Logic', hint: 'Only leads who match carry on; the rest leave', tone: 'info' },
   tag: { label: 'Add tag', icon: Tag, group: 'Lead updates', hint: 'Label the lead', tone: 'ok' },
   field: { label: 'Update field', icon: PenLine, group: 'Lead updates', hint: 'Set a lead field value', tone: 'ok' },
   webhook: { label: 'Call webhook', icon: Webhook, group: 'Connections', hint: 'Send lead data to another app', tone: 'neutral' },
@@ -27,12 +29,13 @@ export const STEP_META: Record<StepType, { label: string; icon: LucideIcon; grou
 
 export const STEP_GROUPS = ['Channels', 'Timing', 'Logic', 'Lead updates', 'Connections'];
 
-export function summarize(s: Step): string {
+export function summarize(s: Step, custom: CustomFieldDef[] = []): string {
   const c = s.config;
   switch (s.type) {
     case 'email': return c.subject?.trim() || 'No subject yet';
     case 'wait': return `${c.amount} ${Number(c.amount) === 1 ? (c.unit ?? '').replace(/s$/, '') : c.unit}`;
     case 'condition': return 'Branches the sequence';
+    case 'filter': { const cond = s.filter ? toCondition(s.filter) : null; return cond ? `Only if ${describe(cond, custom)}` : 'No conditions yet'; }
     case 'tag': return c.tag?.trim() || 'No tag yet';
     case 'field': return c.field?.trim() ? `${c.field} = ${c.value}` : 'No field yet';
     case 'webhook': return c.url?.trim() || 'No URL yet';

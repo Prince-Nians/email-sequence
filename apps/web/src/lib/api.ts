@@ -1,9 +1,12 @@
 import type { ApiErrorBody } from '@niansmail/shared';
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string, public details?: { path: string; message: string }[]) { super(message); }
+  constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message); }
   /** Field-level messages keyed by field name, for forms. */
-  get fields(): Record<string, string> { return Object.fromEntries((this.details ?? []).map((d) => [d.path, d.message])); }
+  get fields(): Record<string, string> {
+    // Validation errors carry a list of { path, message }; other errors may carry a different shape (for example a mailbox check result).
+    return Array.isArray(this.details) ? Object.fromEntries((this.details as { path: string; message: string }[]).map((d) => [d.path, d.message])) : {};
+  }
 }
 
 const csrfToken = (): string | undefined => {
@@ -25,7 +28,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
     throw new ApiError(0, 'NETWORK', 'Could not reach the server. Check your connection and try again.');
   }
   const json = (await res.json().catch(() => null)) as ({ data?: T } & Partial<ApiErrorBody>) | null;
-  if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? 'INTERNAL', json?.error?.message ?? 'Something went wrong. Try again.', json?.error?.details as { path: string; message: string }[] | undefined);
+  if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? 'INTERNAL', json?.error?.message ?? 'Something went wrong. Try again.', json?.error?.details);
   return json?.data as T;
 }
 

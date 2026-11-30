@@ -10,6 +10,8 @@ process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString('base64');
 process.env.SESSION_SECRET ??= 'x'.repeat(32);
 process.env.WEB_ORIGIN = 'http://localhost:3100';
 process.env.PROXY_SECRET = 'test-proxy-secret-0123456789';
+// Mailbox tests connect to local test mail servers on loopback, which the production rules forbid.
+process.env.MAIL_DEV_RELAXED = '1';
 
 export const ORIGIN = 'http://localhost:3100';
 

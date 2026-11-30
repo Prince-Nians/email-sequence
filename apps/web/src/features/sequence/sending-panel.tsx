@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { CHANNEL_ORDER, CHANNELS, countByChannel, type Channel } from './channels';
+import { CHANNEL_ORDER, CHANNELS, channelStatus, countByChannel, type Channel, type StatusOverrides } from './channels';
 import type { Step } from './model';
 import { TONE_CLASS } from './step-meta';
 
@@ -16,7 +17,7 @@ const ACTION: Record<Channel, { href?: string; label: string }> = {
 };
 
 /** What each channel needs before this campaign can send on it, and how many of its steps use the channel. */
-export function SendingPanel({ steps }: { steps: Step[] }) {
+export function SendingPanel({ steps, status, emailExtra }: { steps: Step[]; status?: StatusOverrides; /** Mailbox choice and test sending, shown inside the Email card. */ emailExtra?: ReactNode }) {
   const counts = countByChannel(steps);
   return (
     <div className="mx-auto grid max-w-2xl gap-4">
@@ -26,6 +27,7 @@ export function SendingPanel({ steps }: { steps: Step[] }) {
         const Icon = c.icon;
         const a = ACTION[id];
         const used = counts[id];
+        const st = channelStatus(id, status);
         return (
           <Card key={id} className="p-5">
             <div className="flex items-start gap-4">
@@ -33,10 +35,11 @@ export function SendingPanel({ steps }: { steps: Step[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold">{c.label}</h3>
-                  <Badge tone={c.statusTone}>{c.status}</Badge>
+                  <Badge tone={st.tone}>{st.text}</Badge>
                   <span className="text-sm text-ink-3">{used === 0 ? 'Not used in this sequence yet' : `${used} ${used === 1 ? 'step' : 'steps'} in this sequence`}</span>
                 </div>
                 <p className="mt-1.5 text-sm text-ink-2">{c.detail}</p>
+                {id === 'email' && emailExtra && <div className="mt-4 grid gap-4">{emailExtra}</div>}
                 <div className="mt-4">
                   {a.href
                     ? <Link href={a.href} className={buttonStyles({ variant: 'secondary', size: 'sm' })}>{a.label}</Link>

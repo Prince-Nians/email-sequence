@@ -6,6 +6,8 @@ import { buttonStyles } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ProgressRing } from '@/components/ui/progress-ring';
+import type { MailboxDto } from '@niansmail/shared';
+import { Badge } from '@/components/ui/badge';
 import { getMe, serverApi } from '@/lib/server-api';
 
 export const metadata: Metadata = { title: 'Home' };
@@ -15,7 +17,7 @@ export const metadata: Metadata = { title: 'Home' };
  * stay at zero until their milestones land (M4-M8). No placeholder charts.
  */
 const STEPS = [
-  { icon: Mail, title: 'Connect a mailbox', text: 'Link Gmail, Microsoft 365 or SMTP so you can send.', href: '/mailboxes', cta: 'Connect', done: false },
+  { icon: Mail, title: 'Connect a mailbox', text: 'Link Gmail, Outlook or any SMTP and IMAP account so you can send.', href: '/mailboxes', cta: 'Connect', done: false },
   { icon: Users, title: 'Import your leads', text: 'Upload a CSV and match its columns to lead fields.', href: '/leads', cta: 'Import', done: false },
   { icon: Send, title: 'Build a sequence', text: 'Write the emails, add waits and if/else steps.', href: '/campaigns/new', cta: 'Build', done: false },
   { icon: Flame, title: 'Launch your campaign', text: 'Check your settings, then start or schedule it.', href: '/campaigns', cta: 'Review', done: false },
@@ -34,7 +36,16 @@ export default async function DashboardPage() {
   const me = await getMe();
   const ws = me?.workspaces.find((w) => w.id === me.activeWorkspaceId) ?? me?.workspaces[0];
   const leadCount = ws ? (await serverApi<{ total: number }>(`/workspaces/${ws.id}/leads/count`))?.total ?? 0 : 0;
-  const steps = STEPS.map((s) => (s.href === '/leads' ? { ...s, done: leadCount > 0, cta: leadCount > 0 ? 'View' : s.cta, text: leadCount > 0 ? `${leadCount.toLocaleString('en-US')} ${leadCount === 1 ? 'lead' : 'leads'} in this workspace.` : s.text } : s));
+  const mailboxes = ws ? (await serverApi<MailboxDto[]>(`/workspaces/${ws.id}/mailboxes`)) ?? [] : [];
+  const ready = mailboxes.filter((m) => m.status === 'connected').length;
+  const steps = STEPS.map((s) => {
+    if (s.href === '/leads') return { ...s, done: leadCount > 0, cta: leadCount > 0 ? 'View' : s.cta, text: leadCount > 0 ? `${leadCount.toLocaleString('en-US')} ${leadCount === 1 ? 'lead' : 'leads'} in this workspace.` : s.text };
+    if (s.href === '/mailboxes') {
+      const text = mailboxes.length === 0 ? s.text : ready > 0 ? `${ready} ${ready === 1 ? 'mailbox' : 'mailboxes'} ready to send.` : 'No mailbox can send right now. Open Mailboxes to see why.';
+      return { ...s, done: ready > 0, cta: mailboxes.length > 0 ? 'View' : s.cta, text };
+    }
+    return s;
+  });
   const done = steps.filter((s) => s.done).length;
   return (
     <>
@@ -89,8 +100,19 @@ export default async function DashboardPage() {
 
       <div className="rise mt-6 grid gap-4 lg:grid-cols-2" style={stagger(6)}>
         <Card>
-          <CardHeader><CardTitle>Mailbox health</CardTitle></CardHeader>
-          <EmptyState icon={Mail} title="No mailboxes connected" description="Connection status, daily usage and bounce rate for each mailbox will show here." />
+          <CardHeader><CardTitle>Mailboxes</CardTitle></CardHeader>
+          {mailboxes.length === 0
+            ? <EmptyState icon={Mail} title="No mailboxes connected" description="Connection status, daily usage and bounce rate for each mailbox will show here." action={<Link href="/mailboxes" className={buttonStyles({ variant: 'secondary', size: 'sm' })}>Connect a mailbox</Link>} />
+            : (
+              <ul>
+                {mailboxes.map((m) => (
+                  <li key={m.id} className="flex items-center gap-3 border-t border-line px-5 py-3">
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{m.email}</span><span className="block text-xs text-ink-3">{m.dailyLimit} a day</span></span>
+                    <Badge tone={m.status === 'connected' ? 'ok' : m.status === 'paused' ? 'neutral' : 'danger'}>{m.status === 'connected' ? 'Connected' : m.status === 'paused' ? 'Paused' : 'Needs attention'}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
         </Card>
         <Card>
           <CardHeader><CardTitle>Recent activity</CardTitle></CardHeader>

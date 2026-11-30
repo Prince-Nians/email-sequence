@@ -1,4 +1,5 @@
 import type { CustomFieldType, LeadStatus } from '@prisma/client';
+import { STARTER_TEMPLATES, type StarterTemplate } from '@niansmail/shared';
 
 /**
  * Demo workspace data: invented people at invented companies, so a fresh workspace has something to filter,
@@ -19,6 +20,8 @@ export interface DemoDataset {
   tags: string[];
   lists: string[];
   segments: { name: string; filter: unknown }[];
+  /** The starter email templates, so a demo workspace has something on its Templates page. */
+  templates: readonly StarterTemplate[];
   leads: DemoLead[];
 }
 
@@ -116,6 +119,7 @@ export function buildDemoDataset(now: Date = new Date()): DemoDataset {
       { name: 'Warm leads', filter: rule('status', 'in', ['replied', 'interested']) },
       { name: 'Customers', filter: rule('custom.is_customer', 'equals', true) },
     ],
+    templates: STARTER_TEMPLATES,
     leads,
   };
 }

@@ -3,14 +3,19 @@
  * WORKFLOW_ENGINE.md as a tree (steps + if/else lanes). Persisting and publishing it is M5/M6;
  * until then it lives in memory only.
  */
+import { bracketPlaceholders, templateProblems } from '@niansmail/shared';
+import { fromCondition, newRule, toCondition, type UiGroup } from '@/features/leads/filter-model';
+
 export type StepType =
-  | 'email' | 'wait' | 'condition' | 'tag' | 'field' | 'webhook' | 'notify' | 'linkedin_task' | 'whatsapp' | 'sms' | 'stop';
+  | 'email' | 'wait' | 'condition' | 'filter' | 'tag' | 'field' | 'webhook' | 'notify' | 'linkedin_task' | 'whatsapp' | 'sms' | 'stop';
 
 export type Lane = 'main' | 'yes' | 'no';
 export interface Step {
   id: string;
   type: StepType;
   config: Record<string, string>;
+  /** Only on a `filter` step: the conditions a lead must match to carry on. Others leave the sequence there. */
+  filter?: UiGroup;
   yes?: Step[];
   no?: Step[];
 }
@@ -34,6 +39,7 @@ export function newStep(type: StepType, id: string): Step {
     email: { subject: '', body: '' },
     wait: { amount: '2', unit: 'days' },
     condition: { check: 'replied', value: '' },
+    filter: {},
     tag: { tag: '' },
     field: { field: '', value: '' },
     webhook: { url: '' },
@@ -45,6 +51,7 @@ export function newStep(type: StepType, id: string): Step {
   };
   const step: Step = { id, type, config: { ...defaults[type] } };
   if (type === 'condition') { step.yes = []; step.no = []; }
+  if (type === 'filter') { const root = fromCondition(null); root.children = [newRule()]; step.filter = root; }
   return step;
 }
 
@@ -62,8 +69,27 @@ function recurse(s: Step, fn: (list: Step[]) => Step[]): Step {
   return { ...s, yes: fn(s.yes ?? []), no: fn(s.no ?? []) };
 }
 
-export function addStep(steps: Step[], target: Target, index: number, step: Step): Step[] {
-  return mapLane(steps, target, (list) => [...list.slice(0, index), step, ...list.slice(index)]);
+/** The steps that contact a lead. Each is sent after a pause from the step before it, so the builder offers a wait. */
+export const CONTACT_STEPS: readonly StepType[] = ['email', 'linkedin_task', 'whatsapp', 'sms'];
+
+/** True when `list[index]` would send straight after another step, with no wait between them. */
+export function sendsRightAfter(list: Step[], index: number): boolean {
+  const here = list[index];
+  const before = list[index - 1];
+  return !!here && !!before && CONTACT_STEPS.includes(here.type) && before.type !== 'wait';
+}
+
+/**
+ * Adds `step` at `index`. With `waitId`, a contact step that would otherwise go out straight after another step is
+ * preceded by a default wait (2 days) with that id, so a second email is never silently sent the moment the first one is.
+ * The first step of a lane gets no wait, and neither does a step that already follows a wait.
+ */
+export function addStep(steps: Step[], target: Target, index: number, step: Step, opts: { waitId?: string } = {}): Step[] {
+  return mapLane(steps, target, (list) => {
+    const before = list[index - 1];
+    const wait = opts.waitId && CONTACT_STEPS.includes(step.type) && before && before.type !== 'wait' ? [newStep('wait', opts.waitId)] : [];
+    return [...list.slice(0, index), ...wait, step, ...list.slice(index)];
+  });
 }
 export function removeStep(steps: Step[], id: string): Step[] {
   return steps.filter((s) => s.id !== id).map((s) => recurse(s, (l) => removeStep(l, id)));
@@ -79,6 +105,19 @@ export function moveStep(steps: Step[], id: string, dir: -1 | 1): Step[] {
   }
   return steps.map((s) => recurse(s, (l) => moveStep(l, id, dir)));
 }
+/** Moves the step at `from` to `to` within one lane (a drag-and-drop reorder). Other lanes are untouched. */
+export function reorderStep(steps: Step[], target: Target, from: number, to: number): Step[] {
+  return mapLane(steps, target, (list) => {
+    if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+    const next = [...list];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved as Step);
+    return next;
+  });
+}
+export function updateFilter(steps: Step[], id: string, filter: UiGroup): Step[] {
+  return steps.map((s) => (s.id === id ? { ...s, filter } : recurse(s, (l) => updateFilter(l, id, filter))));
+}
 export function updateConfig(steps: Step[], id: string, patch: Record<string, string>): Step[] {
   return steps.map((s) =>
     s.id === id ? { ...s, config: { ...s.config, ...patch } } : recurse(s, (l) => updateConfig(l, id, patch)),
@@ -90,15 +129,10 @@ export function countSteps(steps: Step[]): number {
 }
 
 export interface Issue { stepId: string; message: string }
-const VARIABLE = /\{\{\s*([a-z_.]+)(?:\|[^}]*)?\s*\}\}/gi;
-
-/** Variables used without a fallback (`{{first_name|there}}`) would block sending. */
+/** Variables used without a fallback (`{{first_name|there}}`) would block sending. Same rule the server applies. */
 export function variablesWithoutFallback(text: string): string[] {
-  const found: string[] = [];
-  for (const m of text.matchAll(/\{\{\s*([a-z_.]+)\s*(\|[^}]*)?\}\}/gi)) if (!m[2]) found.push(m[1] as string);
-  return found;
+  return templateProblems(text).missingFallback;
 }
-export { VARIABLE };
 
 /**
  * `unconnected` maps a step type to the message shown when its channel cannot send yet (for example WhatsApp before a
@@ -114,11 +148,15 @@ export function validate(steps: Step[], opts: { unconnected?: Partial<Record<Ste
       if (s.type === 'email') {
         if (!c.subject?.trim()) issues.push({ stepId: s.id, message: 'Add a subject line.' });
         if (!c.body?.trim()) issues.push({ stepId: s.id, message: 'Write the email body.' });
-        const missing = variablesWithoutFallback(`${c.subject} ${c.body}`);
-        if (missing.length) issues.push({ stepId: s.id, message: `Add a fallback for ${[...new Set(missing)].join(', ')}, like {{first_name|there}}.` });
+        const problems = templateProblems(`${c.subject} ${c.body}`);
+        if (problems.missingFallback.length) issues.push({ stepId: s.id, message: `Add a fallback for ${problems.missingFallback.join(', ')}, like {{first_name|there}}.` });
+        const prompts = bracketPlaceholders(`${c.subject} ${c.body}`);
+        if (prompts.length) issues.push({ stepId: s.id, message: `Replace ${prompts.join(', ')} with your own words before sending.` });
+        if (problems.unknown.length) issues.push({ stepId: s.id, message: `${problems.unknown.map((n) => `{{${n}}}`).join(', ')} ${problems.unknown.length === 1 ? 'is not a variable' : 'are not variables'}. Use ones like {{first_name|there}} or {{company|your company}}.` });
       }
       if ((s.type === 'whatsapp' || s.type === 'sms') && !c.message?.trim()) issues.push({ stepId: s.id, message: 'Write the message.' });
       if (s.type === 'wait' && !(Number(c.amount) > 0)) issues.push({ stepId: s.id, message: 'Enter a wait time above zero.' });
+      if (s.type === 'filter' && !(s.filter && toCondition(s.filter))) issues.push({ stepId: s.id, message: 'Fill in at least one condition for leads to match.' });
       if (s.type === 'tag' && !c.tag?.trim()) issues.push({ stepId: s.id, message: 'Enter a tag name.' });
       if (s.type === 'webhook' && !/^https:\/\//.test(c.url ?? '')) issues.push({ stepId: s.id, message: 'Enter an https:// webhook URL.' });
       if (s.type === 'condition') {

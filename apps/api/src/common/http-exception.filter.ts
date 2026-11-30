@@ -38,6 +38,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const status = exception.getStatus();
       code = STATUS_TO_CODE[status] ?? (status >= 500 ? 'INTERNAL' : 'VALIDATION_ERROR');
       if (status < 500 || status === 503) message = exception.message; // 503 messages are written for the user; other 5xx stay generic
+      // A route may attach structured details (for example which mail protocol failed) for the client to show.
+      const res = exception.getResponse();
+      if (status < 500 && typeof res === 'object' && res !== null && 'details' in res) details = (res as { details: unknown }).details;
     } else {
       this.logger.error({ err: exception, requestId: req.id }, 'Unhandled exception');
     }

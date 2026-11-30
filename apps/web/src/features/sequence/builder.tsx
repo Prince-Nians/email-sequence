@@ -1,17 +1,29 @@
 'use client';
 
-import { AlertCircle, ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from 'lucide-react';
+import {
+  closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors,
+  type Announcements, type DragEndEvent, type Modifier,
+} from '@dnd-kit/core';
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { AlertCircle, ArrowDown, ArrowUp, ChevronDown, Clock, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label, Select, Textarea } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
+import { FilterBuilder } from '@/features/leads/filter-builder';
+import { fromCondition, type UiGroup } from '@/features/leads/filter-model';
+import type { Meta } from '@/features/leads/hooks';
 import { UNCONNECTED } from './channels';
 import {
-  addStep, CONDITION_OPTIONS, moveStep, newStep, removeStep, uid, updateConfig,
+  addStep, CONDITION_OPTIONS, moveStep, newStep, removeStep, reorderStep, sendsRightAfter, uid, updateConfig, updateFilter,
   type Issue, type Lane, type Step, type StepType, type Target,
 } from './model';
 import { STEP_GROUPS, STEP_META, summarize, TONE_CLASS } from './step-meta';
+import { TriggerCard } from './trigger-card';
+import type { Trigger } from './trigger';
 
 interface Ctx {
   issues: Issue[];
@@ -21,7 +33,44 @@ interface Ctx {
   remove: (id: string) => void;
   move: (id: string, dir: -1 | 1) => void;
   patch: (id: string, p: Record<string, string>) => void;
+  setFilter: (id: string, g: UiGroup) => void;
+  reorder: (t: Target, from: number, to: number) => void;
+  meta: Meta;
+  /** Sending a real test email of one step through the campaign's mailbox. Absent where that is not possible. */
+  test?: TestApi;
+  /** Saved and starter templates to start an email from, and a way to save a step's email as a template. */
+  templates?: TemplatesApi;
 }
+
+export interface TemplateOption { id: string; group: string; label: string; subject: string; body: string }
+export interface TemplatesApi { options: TemplateOption[]; saveAs: (step: Step) => void; canSave: boolean }
+
+export interface TestResult { ok: boolean; text: string }
+export interface TestApi {
+  /** False when there is no mailbox that can send, with `reason` saying why. */
+  enabled: boolean;
+  reason: string;
+  to: string;
+  from: string;
+  busy: string | null;
+  results: Record<string, TestResult>;
+  send: (step: Step) => void;
+}
+
+/** Wraps one step so it can be dragged by its grip (mouse, trackpad, touch or keyboard) within its lane. `grip` is null when there is nothing to reorder. */
+function SortableRow({ id, label, enabled, children }: { id: string; label: string; enabled: boolean; children: (grip: React.ReactNode) => React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: !enabled });
+  const style: React.CSSProperties = { transform: CSS.Translate.toString(transform), transition, position: 'relative', zIndex: isDragging ? 30 : undefined };
+  const grip = enabled ? (
+    <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Drag to reorder ${label}`} title="Drag to reorder, or focus and press space"
+      className="-ml-1 grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink active:cursor-grabbing">
+      <GripVertical className="size-4" aria-hidden />
+    </button>
+  ) : null;
+  return <div ref={setNodeRef} style={style} className={cn(isDragging && 'drop-shadow-xl')}>{children(grip)}</div>;
+}
+
+const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 function AddMenu({ onPick, label = 'Add a step', compact }: { onPick: (t: StepType) => void; label?: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -97,12 +146,42 @@ function StepFields({ step, ctx }: { step: Step; ctx: Ctx }) {
     case 'email':
       return (
         <div className="grid gap-4">
+          {ctx.templates && ctx.templates.options.length > 0 && (
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-0 flex-1 sm:max-w-sm">
+                <Label htmlFor={fid('t')}>Start from a template</Label>
+                <Select id={fid('t')} value="" onChange={(e) => {
+                  const o = ctx.templates!.options.find((x) => x.id === e.target.value);
+                  if (!o) return;
+                  if ((c.subject?.trim() || c.body?.trim()) && !window.confirm('Replace this email\'s subject and body with the template?')) return;
+                  ctx.patch(step.id, { subject: o.subject, body: o.body });
+                }}>
+                  <option value="">Choose a template…</option>
+                  {[...new Set(ctx.templates.options.map((o) => o.group))].map((g) => (
+                    <optgroup key={g} label={g}>{ctx.templates!.options.filter((o) => o.group === g).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>
+                  ))}
+                </Select>
+              </div>
+              {ctx.templates.canSave && <Button type="button" size="sm" variant="ghost" onClick={() => ctx.templates!.saveAs(step)}>Save as template</Button>}
+            </div>
+          )}
           <div><Label htmlFor={fid('s')}>Subject</Label><Input id={fid('s')} value={c.subject} onChange={set('subject')} placeholder="Quick question, {{first_name|there}}" /></div>
           <div>
             <Label htmlFor={fid('b')}>Body</Label>
             <Textarea id={fid('b')} value={c.body} onChange={set('body')} placeholder={'Hi {{first_name|there}},\n\n…'} className="min-h-40" />
             <p className="mt-1.5 text-xs text-ink-3">Variables like {'{{first_name|there}}'} need a fallback after the bar, or the email will not send.</p>
           </div>
+          {ctx.test && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-canvas p-3">
+              <Button type="button" size="sm" variant="secondary" disabled={!ctx.test.enabled || ctx.test.busy !== null} onClick={() => ctx.test!.send(step)}>
+                {ctx.test.busy === step.id ? 'Sending…' : 'Send test email'}
+              </Button>
+              <span className="text-xs text-ink-3">{ctx.test.enabled ? `Goes to ${ctx.test.to} from ${ctx.test.from}. Waits and conditions are skipped.` : ctx.test.reason}</span>
+              {ctx.test.results[step.id] && (
+                <p role="status" className={cn('w-full text-sm', ctx.test.results[step.id]!.ok ? 'text-ok' : 'text-danger')}>{ctx.test.results[step.id]!.text}</p>
+              )}
+            </div>
+          )}
         </div>
       );
     case 'wait':
@@ -125,6 +204,13 @@ function StepFields({ step, ctx }: { step: Step; ctx: Ctx }) {
           {(c.check === 'has_tag' || c.check === 'field') && (
             <div><Label htmlFor={fid('v')}>{c.check === 'has_tag' ? 'Tag' : 'Field and value'}</Label><Input id={fid('v')} value={c.value} onChange={set('value')} /></div>
           )}
+        </div>
+      );
+    case 'filter':
+      return (
+        <div className="grid gap-3">
+          <FilterBuilder value={step.filter ?? fromCondition(null)} onChange={(g) => ctx.setFilter(step.id, g)} meta={ctx.meta} rootLabel="Carry on only if the lead matches" />
+          <p className="text-xs text-ink-3">Leads who do not match leave the sequence here and are not contacted again by this campaign.</p>
         </div>
       );
     case 'tag': return <div className="max-w-sm"><Label htmlFor={fid('t')}>Tag name</Label><Input id={fid('t')} value={c.tag} onChange={set('tag')} /></div>;
@@ -161,7 +247,7 @@ function StepFields({ step, ctx }: { step: Step; ctx: Ctx }) {
   }
 }
 
-function StepCard({ step, index, count, ctx }: { step: Step; index: number; count: number; ctx: Ctx }) {
+function StepCard({ step, index, count, ctx, handle }: { step: Step; index: number; count: number; ctx: Ctx; handle: React.ReactNode }) {
   const meta = STEP_META[step.type];
   const open = ctx.openId === step.id;
   const stepIssues = ctx.issues.filter((i) => i.stepId === step.id);
@@ -169,14 +255,21 @@ function StepCard({ step, index, count, ctx }: { step: Step; index: number; coun
   return (
     <div className={cn('pop-in rounded-lg border bg-surface shadow-card transition-[border-color,box-shadow] duration-200', open ? 'border-brand-500 shadow-lift' : 'border-line hover:border-line-strong')}>
       <div className="flex items-center gap-3 px-4 py-3">
+        {handle}
         <button type="button" aria-expanded={open} onClick={() => ctx.setOpenId(open ? null : step.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', TONE_CLASS[meta.tone])}><Icon className="size-4" aria-hidden /></span>
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-medium">{meta.label}</span>
-            <span className="block truncate text-sm text-ink-2">{summarize(step)}</span>
+            <span className="block truncate font-medium">{meta.label}</span>
+            <span className="block truncate text-sm text-ink-2">{summarize(step, ctx.meta.customFields)}</span>
           </span>
         </button>
-        {stepIssues.length > 0 && <Badge tone="warn"><AlertCircle className="size-3" aria-hidden />{stepIssues.length === 1 ? '1 issue' : `${stepIssues.length} issues`}</Badge>}
+        {stepIssues.length > 0 && (
+          <Badge tone="warn" className="shrink-0 whitespace-nowrap">
+            <AlertCircle className="size-3" aria-hidden />
+            <span className="sr-only sm:not-sr-only">{stepIssues.length === 1 ? '1 issue' : `${stepIssues.length} issues`}</span>
+            <span className="sm:hidden" aria-hidden>{stepIssues.length}</span>
+          </Badge>
+        )}
         <div className="flex items-center">
           {count > 1 && <><button type="button" aria-label={`Move ${meta.label} up`} disabled={index === 0} onClick={() => ctx.move(step.id, -1)} className="grid size-7 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink disabled:opacity-30"><ArrowUp className="size-3.5" /></button>
           <button type="button" aria-label={`Move ${meta.label} down`} disabled={index === count - 1} onClick={() => ctx.move(step.id, 1)} className="grid size-7 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink disabled:opacity-30"><ArrowDown className="size-3.5" /></button></>}
@@ -211,49 +304,141 @@ function StepCard({ step, index, count, ctx }: { step: Step; index: number; coun
   );
 }
 
+/**
+ * A pause between two steps, edited in place (no need to open it): "Wait [2] [days] before the next step".
+ * It is still an ordinary Wait step in the sequence, so it can be moved or deleted like any other.
+ */
+function WaitRow({ step, index, count, ctx, handle }: { step: Step; index: number; count: number; ctx: Ctx; handle: React.ReactNode }) {
+  const c = step.config;
+  const issues = ctx.issues.filter((i) => i.stepId === step.id);
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => ctx.patch(step.id, { [k]: e.target.value });
+  const amountId = `${step.id}-a`;
+  return (
+    <div className="pop-in rounded-lg border border-line bg-surface shadow-card">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap">
+        {handle}
+        <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', TONE_CLASS.warn)}><Clock className="size-4" aria-hidden /></span>
+        <label htmlFor={amountId} className="font-medium">Wait</label>
+        <Input id={amountId} type="number" min={1} value={c.amount} onChange={set('amount')} aria-invalid={issues.length > 0} className="w-20 shrink-0" />
+        <Select aria-label="Time unit" value={c.unit} onChange={set('unit')} className="w-40 shrink-0">
+          <option value="minutes">minutes</option><option value="hours">hours</option><option value="days">days</option><option value="business_days">business days</option>
+        </Select>
+        <span className="order-last basis-full text-sm text-ink-2 sm:order-none sm:min-w-0 sm:flex-1 sm:basis-auto sm:truncate">before the next step</span>
+        <div className="ml-auto flex shrink-0 items-center">
+          {count > 1 && <><button type="button" aria-label="Move Wait up" disabled={index === 0} onClick={() => ctx.move(step.id, -1)} className="grid size-7 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink disabled:opacity-30"><ArrowUp className="size-3.5" /></button>
+          <button type="button" aria-label="Move Wait down" disabled={index === count - 1} onClick={() => ctx.move(step.id, 1)} className="grid size-7 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink disabled:opacity-30"><ArrowDown className="size-3.5" /></button></>}
+          <button type="button" aria-label="Delete Wait" onClick={() => ctx.remove(step.id)} className="grid size-7 place-items-center rounded-md text-ink-3 hover:bg-danger-bg hover:text-danger"><Trash2 className="size-3.5" /></button>
+        </div>
+      </div>
+      {issues.length > 0 && <p className="px-4 pb-2.5 text-sm text-warn">{issues.map((i) => i.message).join(' ')}</p>}
+    </div>
+  );
+}
+
 function StepList({ steps, target, ctx }: { steps: Step[]; target: Target; ctx: Ctx }) {
+  const [dragging, setDragging] = useState(false);
+  const contextId = useId();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const nameOf = (id: string | number) => { const s = steps.find((x) => x.id === id); return s ? STEP_META[s.type].label : 'step'; };
+  const place = (id: string | number) => `position ${steps.findIndex((x) => x.id === id) + 1} of ${steps.length}`;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${nameOf(active.id)}, ${place(active.id)}.`,
+    onDragOver: ({ active, over }) => (over ? `${nameOf(active.id)} is over ${nameOf(over.id)}, ${place(over.id)}.` : undefined),
+    onDragEnd: ({ active, over }) => (over ? `Dropped ${nameOf(active.id)} at ${place(over.id)}.` : `Dropped ${nameOf(active.id)}.`),
+    onDragCancel: ({ active }) => `Cancelled. ${nameOf(active.id)} is back at ${place(active.id)}.`,
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(false);
+    if (!over || active.id === over.id) return;
+    const from = steps.findIndex((x) => x.id === active.id);
+    const to = steps.findIndex((x) => x.id === over.id);
+    if (from >= 0 && to >= 0) ctx.reorder(target, from, to);
+  };
+
   return (
     <div>
       {steps.length === 0 && (
         <div className="py-2"><AddMenu onPick={(t) => ctx.add(target, 0, t)} /></div>
       )}
-      {steps.map((s, i) => (
-        <div key={s.id}>
-          {i > 0 && <Connector><AddMenu compact label="Add a step here" onPick={(t) => ctx.add(target, i, t)} /></Connector>}
-          <StepCard step={s} index={i} count={steps.length} ctx={ctx} />
-        </div>
-      ))}
+      <DndContext id={contextId} sensors={sensors} collisionDetection={closestCenter} modifiers={[verticalOnly]}
+        onDragStart={() => setDragging(true)} onDragEnd={onDragEnd} onDragCancel={() => setDragging(false)}
+        accessibility={{ announcements, screenReaderInstructions: { draggable: 'To pick up a step, press space or enter. Use the up and down arrow keys to move it, then press space or enter to drop it. Press escape to cancel.' } }}>
+        <SortableContext items={steps.map((x) => x.id)} strategy={verticalListSortingStrategy}>
+          {steps.map((s, i) => (
+            <div key={s.id}>
+              {i > 0 && (
+                // While a step is being dragged the connectors keep their space but disappear, so cards slide cleanly past them.
+                <div className={cn('transition-opacity duration-150', dragging && 'invisible opacity-0')}>
+                  <Connector>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <AddMenu compact label="Add a step here" onPick={(t) => ctx.add(target, i, t)} />
+                      {sendsRightAfter(steps, i) && (
+                        <button type="button" onClick={() => ctx.add(target, i, 'wait')} title="Without a wait, this step is sent straight after the step above."
+                          className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-warn/50 bg-surface px-2.5 text-xs font-medium text-warn transition-colors hover:bg-warn-bg">
+                          <Clock className="size-3" aria-hidden />No wait. Add a wait
+                        </button>
+                      )}
+                    </div>
+                  </Connector>
+                </div>
+              )}
+              <SortableRow id={s.id} label={STEP_META[s.type].label} enabled={steps.length > 1}>
+                {(handle) => (s.type === 'wait'
+                  ? <WaitRow step={s} index={i} count={steps.length} ctx={ctx} handle={handle} />
+                  : <StepCard step={s} index={i} count={steps.length} ctx={ctx} handle={handle} />)}
+              </SortableRow>
+            </div>
+          ))}
+        </SortableContext>
+      </DndContext>
       {steps.length > 0 && <Connector><AddMenu label="Add a step" onPick={(t) => ctx.add(target, steps.length, t)} /></Connector>}
     </div>
   );
 }
 
 /** The draft lives in the page (so the channel bar can add steps too); this component only edits it. */
-export function SequenceBuilder({ steps, setSteps, issues, openId, setOpenId }: {
+export function SequenceBuilder({ steps, setSteps, issues, openId, setOpenId, schedule, trigger, meta, test, templates }: {
   steps: Step[]; setSteps: React.Dispatch<React.SetStateAction<Step[]>>; issues: Issue[]; openId: string | null; setOpenId: (id: string | null) => void;
+  /** When messages can go out (from the Settings tab), and a way to jump there to change it. */
+  schedule: { text: string; onChange: () => void; timezone: string };
+  /** What starts the sequence and which leads may start it. */
+  trigger: { value: Trigger; onChange: (t: Trigger) => void; issues: string[] };
+  /** The workspace's lists, tags, custom fields and members, for the trigger and filter pickers. */
+  meta: Meta;
+  test?: TestApi;
+  templates?: TemplatesApi;
 }) {
   const ctx: Ctx = {
-    issues, openId, setOpenId,
-    add: (t, i, type) => { const s = newStep(type, uid()); setSteps((p) => addStep(p, t, i, s)); setOpenId(s.id); },
+    issues, openId, setOpenId, meta, test, templates,
+    add: (t, i, type) => { const s = newStep(type, uid()); setSteps((p) => addStep(p, t, i, s, { waitId: uid() })); setOpenId(s.id); },
     remove: (id) => setSteps((p) => removeStep(p, id)),
     move: (id, d) => setSteps((p) => moveStep(p, id, d)),
     patch: (id, p) => setSteps((s) => updateConfig(s, id, p)),
+    setFilter: (id, g) => setSteps((s) => updateFilter(s, id, g)),
+    reorder: (t, from, to) => setSteps((p) => reorderStep(p, t, from, to)),
   };
 
   return (
     <div className="dot-canvas mx-auto rounded-xl border border-line bg-canvas px-4 py-8 sm:px-10">
      <div className="mx-auto max-w-2xl">
-      <div className="mb-1 flex justify-center"><Badge tone="brand" className="gap-2 px-3 py-1"><span className="relative flex size-2"><span className="absolute inset-0 rounded-full bg-brand-600" style={{ animation: 'ring-pulse 1.8s ease-out infinite' }} /><span className="relative size-2 rounded-full bg-brand-600" /></span>Lead enters the sequence</Badge></div>
+      <TriggerCard trigger={trigger.value} onChange={trigger.onChange} issues={trigger.issues} meta={meta} timezone={schedule.timezone} />
+      <p className="mt-2 text-center text-xs text-ink-3">
+        Messages go out {schedule.text}. <button type="button" onClick={schedule.onChange} className="font-medium text-ink-2 underline hover:text-ink">Change hours</button>
+      </p>
+      <Connector />
       {steps.length === 0 ? (
         <div className="rounded-lg border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
           <p className="font-medium">Your sequence is empty</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">Choose a channel at the top of the page, or use the button below, then add waits and if/else steps so each lead gets the right follow-up.</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">Choose a channel at the top of the page, or use the button below. Each message after the first gets a wait before it (2 days to start) that you can change, and you can add if/else steps so each lead gets the right follow-up.</p>
           <div className="mt-5"><AddMenu onPick={(t) => ctx.add({ parentId: null, lane: 'main' as Lane }, 0, t)} /></div>
         </div>
       ) : (
-        <><Connector /><StepList steps={steps} target={{ parentId: null, lane: 'main' }} ctx={ctx} /></>
+        <StepList steps={steps} target={{ parentId: null, lane: 'main' }} ctx={ctx} />
       )}
-      <p className="mt-8 text-center text-xs text-ink-3">This draft lives in your browser tab only. Saving and publishing arrive with the campaign API (milestone M6).</p>
+      <p className="mt-8 text-center text-xs text-ink-3">Use Save to keep this draft. Nothing here runs yet: launching a campaign arrives with the workflow engine (milestones M5 and M6).</p>
      </div>
     </div>
   );

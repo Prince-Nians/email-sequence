@@ -12,6 +12,12 @@ const schema = z.object({
   API_HOST: z.string().default('127.0.0.1'),
   /** Must be set to "1" to expose GET /dev/outbox, and only outside production. */
   ENABLE_DEV_OUTBOX: z.enum(['0', '1']).default('0'),
+  /**
+   * Development and tests only. Lets mailbox connections target private addresses (localhost), any port, plain-text
+   * connections and self-signed certificates, so a local test mail server can be used. Refused in production, where
+   * each of those would let a user aim the server at internal services.
+   */
+  MAIL_DEV_RELAXED: z.enum(['0', '1']).default('0'),
   /** `dev` logs emails instead of sending them (development only). `smtp` sends through any SMTP provider (Resend, Postmark, SES, Gmail...). */
   MAIL_TRANSPORT: z.enum(['dev', 'smtp']).default('dev'),
   SMTP_HOST: z.string().min(1).optional(),
@@ -41,6 +47,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.ENABLE_DEV_OUTBOX === '1')
     throw new Error('ENABLE_DEV_OUTBOX=1 cannot be used in production.');
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.MAIL_DEV_RELAXED === '1')
+    throw new Error('MAIL_DEV_RELAXED=1 cannot be used in production.');
   if (parsed.data.NODE_ENV === 'production' && !parsed.data.PROXY_SECRET)
     throw new Error('PROXY_SECRET is required in production so client IPs for rate limiting can be trusted.');
   if (parsed.data.MAIL_TRANSPORT === 'smtp' && (!parsed.data.SMTP_HOST || !parsed.data.MAIL_FROM))

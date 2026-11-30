@@ -42,11 +42,13 @@ describe('seeding a workspace', () => {
   it('creates the data once, shows up through the real API, and a second run changes nothing', async () => {
     const w = await workspaceFor(t);
     const plan = await planDemoSeed(t.prisma, w.ws, ds);
-    expect(plan).toMatchObject({ leads: 36, skippedLeads: 0, customFields: 4, tags: 4, lists: 3, segments: 4 });
+    expect(plan).toMatchObject({ leads: 36, skippedLeads: 0, customFields: 4, tags: 4, lists: 3, segments: 4, templates: ds.templates.length });
     expect(await t.prisma.lead.count({ where: { workspaceId: w.ws } })).toBe(0); // planning wrote nothing
 
     const done = await applyDemoSeed(t.prisma, target(w), ds);
-    expect(done).toMatchObject({ leads: 36, customFields: 4, tags: 4, lists: 3, segments: 4 });
+    expect(done).toMatchObject({ leads: 36, customFields: 4, tags: 4, lists: 3, segments: 4, templates: ds.templates.length });
+    const templates = (await w.get(`${base(w)}/templates`).expect(200)).body.data as { name: string; subject: string }[];
+    expect(templates.map((x) => x.name).sort()).toEqual(ds.templates.map((x) => x.name).sort());
 
     const list = (await w.get(`${base(w)}/leads?total=1&limit=100`).expect(200)).body;
     expect(list.meta.total).toBe(36);
@@ -69,7 +71,8 @@ describe('seeding a workspace', () => {
     expect(profile.activity.map((a: { type: string }) => a.type)).toContain('created');
 
     const again = await applyDemoSeed(t.prisma, target(w), ds);
-    expect(again).toMatchObject({ leads: 0, skippedLeads: 36, customFields: 0, tags: 0, lists: 0, segments: 0 });
+    expect(again).toMatchObject({ leads: 0, skippedLeads: 36, customFields: 0, tags: 0, lists: 0, segments: 0, templates: 0 });
+    expect(await t.prisma.emailTemplate.count({ where: { workspaceId: w.ws } })).toBe(ds.templates.length);
     expect(await t.prisma.lead.count({ where: { workspaceId: w.ws } })).toBe(36);
   });
 
@@ -125,6 +128,7 @@ describe('removing demo data', () => {
     expect(lists).toEqual(['Q4 targets']); // kept: it holds a real lead; the other two were only demo
     expect(await t.prisma.segment.count({ where: { workspaceId: w.ws } })).toBe(0);
     expect(await t.prisma.customFieldDef.count({ where: { workspaceId: w.ws } })).toBe(0);
+    expect(await t.prisma.emailTemplate.count({ where: { workspaceId: w.ws } })).toBe(0);
   });
 
   it('keeps a custom field that real leads have values in, and a segment someone edited', async () => {
@@ -137,6 +141,35 @@ describe('removing demo data', () => {
     await removeDemoData(t.prisma, w.ws, ds, { apply: true });
     expect((await t.prisma.customFieldDef.findMany({ where: { workspaceId: w.ws } })).map((f) => f.key)).toEqual(['seats']);
     expect((await t.prisma.segment.findMany({ where: { workspaceId: w.ws } })).map((s) => s.name)).toEqual(['Large teams']);
+  });
+});
+
+describe('starter templates in the demo', () => {
+  it('are part of the dataset, valid, and never overwrite a template that already has the same name', async () => {
+    expect(ds.templates.length).toBeGreaterThanOrEqual(10);
+    const w = await workspaceFor(t);
+    await w.post(`${base(w)}/templates`, { name: 'short intro', subject: 'Mine', body: 'my own wording' }).expect(201);
+    const plan = await planDemoSeed(t.prisma, w.ws, ds);
+    expect(plan.templates).toBe(ds.templates.length - 1);
+    await applyDemoSeed(t.prisma, target(w), ds);
+    const mine = await t.prisma.emailTemplate.findFirstOrThrow({ where: { workspaceId: w.ws, name: 'short intro' } });
+    expect(mine.body).toBe('my own wording');
+    expect(await t.prisma.emailTemplate.count({ where: { workspaceId: w.ws } })).toBe(ds.templates.length);
+  });
+
+  it('are removed only while unchanged: an edited starter, and a template of the user\'s own, stay', async () => {
+    const w = await workspaceFor(t);
+    await applyDemoSeed(t.prisma, target(w), ds);
+    await w.post(`${base(w)}/templates`, { name: 'My own', subject: 'Mine', body: 'mine' }).expect(201);
+    const edited = await t.prisma.emailTemplate.findFirstOrThrow({ where: { workspaceId: w.ws, name: 'Gentle bump' } });
+    await t.prisma.emailTemplate.update({ where: { id: edited.id }, data: { body: edited.body + '\n\nP.S. I edited this.' } });
+
+    const preview = await removeDemoData(t.prisma, w.ws, ds, { apply: false });
+    expect(preview.templates).toBe(ds.templates.length - 1);
+    expect(await t.prisma.emailTemplate.count({ where: { workspaceId: w.ws } })).toBe(ds.templates.length + 1); // a preview deletes nothing
+
+    await removeDemoData(t.prisma, w.ws, ds, { apply: true });
+    expect((await t.prisma.emailTemplate.findMany({ where: { workspaceId: w.ws }, select: { name: true }, orderBy: { name: 'asc' } })).map((x) => x.name)).toEqual(['Gentle bump', 'My own']);
   });
 });
 

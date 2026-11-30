@@ -14,7 +14,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "seed:demo": "node dist/seed/seed-demo.js"
+    "seed:demo": "node dist/seed/seed-demo.js",
+    "dev:mailservers": "node dist/test/dev-mail-servers.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -25,6 +26,7 @@
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "helmet": "^8.0.0",
+    "imapflow": "^2.12.2",
     "nestjs-pino": "^4.2.0",
     "nodemailer": "^10.6.1",
     "pino": "^9.6.0",
@@ -41,8 +43,10 @@
     "@types/express": "^5.0.0",
     "@types/node": "^20.17.0",
     "@types/nodemailer": "^8.0.2",
+    "@types/smtp-server": "^3.5.13",
     "@types/supertest": "^6.0.2",
     "prisma": "^6.19.0",
+    "smtp-server": "^3.21.8",
     "supertest": "^7.0.0",
     "typescript": "^5.7.2",
     "unplugin-swc": "^1.5.1",

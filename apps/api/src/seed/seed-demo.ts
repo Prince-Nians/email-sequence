@@ -62,11 +62,11 @@ async function main() {
 
     if (args.remove) {
       const c = await removeDemoData(db, target.workspaceId, ds, { apply: args.apply });
-      console.log(`${args.apply ? 'Removed' : 'Would remove'}: ${c.leads} demo leads, ${c.lists} unused lists, ${c.tags} unused tags, ${c.segments} unchanged segments, ${c.customFields} unused custom fields.`);
+      console.log(`${args.apply ? 'Removed' : 'Would remove'}: ${c.leads} demo leads, ${c.lists} unused lists, ${c.tags} unused tags, ${c.segments} unchanged segments, ${c.customFields} unused custom fields, ${c.templates} unchanged starter templates.`);
       return;
     }
     const c = args.apply ? await applyDemoSeed(db, target, ds) : await planDemoSeed(db, target.workspaceId, ds);
-    console.log(`${args.apply ? 'Created' : 'Would create'}: ${c.leads} leads, ${c.customFields} custom fields, ${c.tags} tags, ${c.lists} lists, ${c.segments} segments, ${c.notes} notes.`);
+    console.log(`${args.apply ? 'Created' : 'Would create'}: ${c.leads} leads, ${c.customFields} custom fields, ${c.tags} tags, ${c.lists} lists, ${c.segments} segments, ${c.templates} email templates, ${c.notes} notes.`);
     if (c.skippedLeads) console.log(`Skipped ${c.skippedLeads} leads that already exist in this workspace (they are left exactly as they are).`);
     if (args.apply) console.log('Done. Reload the Leads page in the app.');
   } finally {

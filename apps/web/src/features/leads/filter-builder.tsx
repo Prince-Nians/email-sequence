@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 import { emptyGroup, fieldKind, MAX_UI_DEPTH, newRule, type CustomFieldDef, type UiGroup, type UiNode, type UiRule } from './filter-model';
 import type { Meta } from './hooks';
 
-interface Ctx { custom: CustomFieldDef[]; meta: Meta }
+interface Ctx { custom: CustomFieldDef[]; meta: Meta; rootLabel: string }
 
 function ChipPicker({ options, value, onChange, label }: { options: { value: string; label: string }[]; value: string[]; onChange: (v: string[]) => void; label: string }) {
   return (
@@ -84,7 +84,7 @@ function GroupBox({ group, depth, ctx, onChange, onRemove }: { group: UiGroup; d
   return (
     <div className={cn('grid gap-3 rounded-lg border p-3', depth === 0 ? 'border-transparent p-0' : 'border-line bg-canvas')}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-ink-2">{depth === 0 ? 'Show leads that match' : 'Match'}</span>
+        <span className="text-ink-2">{depth === 0 ? ctx.rootLabel : 'Match'}</span>
         <Select aria-label="How conditions combine" className="h-8 w-auto py-0" value={group.mode} onChange={(e) => onChange({ ...group, mode: e.target.value as UiGroup['mode'] })}>
           <option value="all">all of these</option><option value="any">any of these</option><option value="none">none of these</option>
         </Select>
@@ -101,6 +101,7 @@ function GroupBox({ group, depth, ctx, onChange, onRemove }: { group: UiGroup; d
   );
 }
 
-export function FilterBuilder({ value, onChange, meta }: { value: UiGroup; onChange: (g: UiGroup) => void; meta: Meta }) {
-  return <GroupBox group={value} depth={0} ctx={{ custom: meta.customFields, meta }} onChange={onChange} />;
+/** `rootLabel` words the top line for where the filter is used ("Show leads that match" on the Leads page). */
+export function FilterBuilder({ value, onChange, meta, rootLabel = 'Show leads that match' }: { value: UiGroup; onChange: (g: UiGroup) => void; meta: Meta; rootLabel?: string }) {
+  return <GroupBox group={value} depth={0} ctx={{ custom: meta.customFields, meta, rootLabel }} onChange={onChange} />;
 }

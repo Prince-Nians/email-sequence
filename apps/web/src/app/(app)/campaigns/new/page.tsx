@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { CampaignEditor } from './campaign-editor';
+import { CampaignEditor } from '@/features/campaigns/campaign-editor';
 
 export const metadata: Metadata = { title: 'New campaign' };
 

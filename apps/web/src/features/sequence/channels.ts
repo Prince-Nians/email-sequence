@@ -1,4 +1,5 @@
 import { Linkedin, Mail, MessageCircle, Smartphone, type LucideIcon } from 'lucide-react';
+import type { MailboxDto } from '@niansmail/shared';
 import type { Step, StepType } from './model';
 import type { Tone } from './step-meta';
 
@@ -68,4 +69,23 @@ export function countByChannel(steps: Step[]): Record<Channel, number> {
   };
   walk(steps);
   return out;
+}
+
+export interface ChannelStatus { text: string; tone: Tone }
+/** Live status for channels that have one, keyed by channel. Others keep the fixed wording above. */
+export type StatusOverrides = Partial<Record<Channel, ChannelStatus>>;
+
+/** What the email channel can say now, from the workspace's real mailboxes. `undefined` means they have not loaded yet. */
+export function emailChannelStatus(mailboxes: MailboxDto[] | undefined): ChannelStatus {
+  if (!mailboxes) return { text: 'Checking mailboxes…', tone: 'neutral' };
+  if (mailboxes.length === 0) return { text: 'No mailbox connected', tone: 'warn' };
+  const ready = mailboxes.filter((m) => m.status === 'connected').length;
+  const broken = mailboxes.filter((m) => m.status === 'error').length;
+  const noun = (n: number) => `${n} mailbox${n === 1 ? '' : 'es'}`;
+  if (ready === 0) return { text: broken > 0 ? `${noun(broken)} need${broken === 1 ? 's' : ''} attention` : 'All mailboxes paused', tone: 'warn' };
+  return { text: `${noun(ready)} ready${broken > 0 ? `, ${broken} need${broken === 1 ? 's' : ''} attention` : ''}`, tone: broken > 0 ? 'warn' : 'ok' };
+}
+
+export function channelStatus(id: Channel, overrides?: StatusOverrides): ChannelStatus {
+  return overrides?.[id] ?? { text: CHANNELS[id].status, tone: CHANNELS[id].statusTone };
 }

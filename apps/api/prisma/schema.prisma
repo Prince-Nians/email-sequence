@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [pg_trgm]
 }
@@ -27,10 +27,10 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  sessions        Session[]
-  memberships     WorkspaceMember[]
-  verifyTokens    EmailVerificationToken[]
-  resetTokens     PasswordResetToken[]
+  sessions     Session[]
+  memberships  WorkspaceMember[]
+  verifyTokens EmailVerificationToken[]
+  resetTokens  PasswordResetToken[]
 
   @@map("users")
 }
@@ -55,24 +55,27 @@ model Session {
 }
 
 model Workspace {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String   @unique
-  timezone  String   @default("UTC")
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  slug       String   @unique
+  timezone   String   @default("UTC")
   onboarding Json?
-  createdBy String?  @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy  String?  @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  members     WorkspaceMember[]
-  invitations Invitation[]
-  auditLogs   AuditLog[]
+  members      WorkspaceMember[]
+  invitations  Invitation[]
+  auditLogs    AuditLog[]
   leads        Lead[]
   tags         Tag[]
   customFields CustomFieldDef[]
   lists        List[]
   segments     Segment[]
   leadImports  LeadImport[]
+  mailboxes    Mailbox[]
+  campaigns    Campaign[]
+  emailTemplates EmailTemplate[]
 
   @@map("workspaces")
 }
@@ -321,25 +324,153 @@ model LeadActivity {
 }
 
 model LeadImport {
-  id          String   @id @default(uuid()) @db.Uuid
-  workspaceId String   @map("workspace_id") @db.Uuid
-  createdBy   String?  @map("created_by") @db.Uuid
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  createdBy   String?   @map("created_by") @db.Uuid
   filename    String
-  status      String   @default("running")
-  totalRows   Int      @default(0) @map("total_rows")
-  processed   Int      @default(0)
-  created     Int      @default(0)
-  updated     Int      @default(0)
-  skipped     Int      @default(0)
-  invalid     Int      @default(0)
-  lastBatch   Int      @default(-1) @map("last_batch")
+  status      String    @default("running")
+  totalRows   Int       @default(0) @map("total_rows")
+  processed   Int       @default(0)
+  created     Int       @default(0)
+  updated     Int       @default(0)
+  skipped     Int       @default(0)
+  invalid     Int       @default(0)
+  lastBatch   Int       @default(-1) @map("last_batch")
   options     Json
-  errors      Json     @default("[]")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  errors      Json      @default("[]")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   finishedAt  DateTime? @map("finished_at") @db.Timestamptz
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, createdAt(sort: Desc)])
   @@map("lead_imports")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// M4 Mailboxes. A mailbox is an email account campaigns send from. Its non-secret settings live here; the password
+// lives in `mailbox_credentials`, encrypted, and is only ever read by the code that connects to the mail server.
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum MailboxProvider {
+  smtp_imap
+}
+
+enum MailSecurity {
+  ssl
+  starttls
+}
+
+model Mailbox {
+  id               String          @id @default(uuid()) @db.Uuid
+  workspaceId      String          @map("workspace_id") @db.Uuid
+  provider         MailboxProvider @default(smtp_imap)
+  /// Lower-case. Unique per workspace across deleted rows too: adding the same address again restores the row.
+  email            String
+  fromName         String?         @map("from_name")
+  dailyLimit       Int             @default(30) @map("daily_limit")
+  smtpHost         String          @map("smtp_host")
+  smtpPort         Int             @map("smtp_port")
+  smtpSecurity     MailSecurity    @map("smtp_security")
+  smtpUsername     String          @map("smtp_username")
+  imapHost         String          @map("imap_host")
+  imapPort         Int             @map("imap_port")
+  imapSecurity     MailSecurity    @map("imap_security")
+  imapUsername     String          @map("imap_username")
+  /// Result of the most recent connection check. The engine must not send while this is false or the mailbox is paused.
+  lastCheckOk      Boolean         @default(false) @map("last_check_ok")
+  lastCheckMessage String?         @map("last_check_message")
+  lastCheckedAt    DateTime?       @map("last_checked_at") @db.Timestamptz
+  pausedAt         DateTime?       @map("paused_at") @db.Timestamptz
+  createdBy        String?         @map("created_by") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime?       @map("deleted_at") @db.Timestamptz
+
+  workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  credential MailboxCredential?
+  campaigns  Campaign[]
+
+  @@unique([workspaceId, email])
+  @@index([workspaceId, deletedAt])
+  @@map("mailboxes")
+}
+
+/// Encrypted with AES-256-GCM. The mailbox and workspace ids are bound in as authenticated data, so a ciphertext copied
+/// onto another row does not decrypt. Never selected by default and never returned by the API.
+model MailboxCredential {
+  mailboxId  String   @id @map("mailbox_id") @db.Uuid
+  ciphertext String
+  iv         String
+  keyVersion Int      @default(1) @map("key_version")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+
+  @@map("mailbox_credentials")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// M6 (first step) Campaigns: the saved draft of a sequence. Running one (the workflow engine, M5) compiles a published
+// copy later, so editing a draft never touches anything that is running. Only `draft` is used today.
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum CampaignStatus {
+  draft
+  scheduled
+  active
+  paused
+  completed
+  cancelled
+  archived
+}
+
+model Campaign {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @map("workspace_id") @db.Uuid
+  name        String
+  status      CampaignStatus @default(draft)
+  /// The sequence as a tree of steps (if/else steps hold two branches). Validated by the shared `stepsSchema`.
+  steps       Json           @default("[]")
+  /// Schedule and limits (days, hours, time zone, daily limit, stop rules). Null until the person sets them.
+  settings    Json?
+  /// What starts the sequence for a lead, and which leads may start it.
+  trigger     Json?
+  mailboxId   String?        @map("mailbox_id") @db.Uuid
+  /// Increases on every save. A save must name the version it loaded, so two tabs cannot silently overwrite each other.
+  version     Int            @default(1)
+  createdBy   String?        @map("created_by") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  mailbox   Mailbox?  @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, deletedAt, updatedAt])
+  @@map("campaigns")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Email templates: a reusable subject and body with {{variable|fallback}} placeholders. Names are unique ignoring case
+// within a workspace (checked in the service, like lists and segments).
+// ---------------------------------------------------------------------------------------------------------------------
+
+model EmailTemplate {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  name        String
+  category    String    @default("Other")
+  subject     String
+  body        String
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, deletedAt])
+  @@map("email_templates")
 }

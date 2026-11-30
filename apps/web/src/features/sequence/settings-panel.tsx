@@ -80,7 +80,7 @@ export function SettingsPanel({ value, onChange }: { value: CampaignSettings; on
           <Check id="track-clicks" label="Track link clicks" hint="Rewrites links through a tracking domain, which can affect deliverability." checked={value.trackClicks} onChange={(v) => set('trackClicks', v)} />
         </div>
       </Section>
-      <p className="text-center text-xs text-ink-3">These settings stay in this tab until campaigns can be saved (milestone M6).</p>
+      <p className="text-center text-xs text-ink-3">These settings are saved with the campaign when you press Save. Nothing uses them until campaigns can launch.</p>
     </div>
   );
 }
