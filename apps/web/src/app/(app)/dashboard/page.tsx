@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: 'Home' };
  * stay at zero until their milestones land (M4-M8). No placeholder charts.
  */
 const STEPS = [
-  { icon: Mail, title: 'Connect a mailbox', text: 'Link Gmail, Outlook or any SMTP and IMAP account so you can send.', href: '/mailboxes', cta: 'Connect', done: false },
+  { icon: Mail, title: 'Connect a mailbox', text: 'Link Gmail, Outlook or any SMTP and IMAP account so you can send.', href: '/channels/mailboxes', cta: 'Connect', done: false },
   { icon: Users, title: 'Import your leads', text: 'Upload a CSV and match its columns to lead fields.', href: '/leads', cta: 'Import', done: false },
   { icon: Send, title: 'Build a sequence', text: 'Write the emails, add waits and if/else steps.', href: '/campaigns/new', cta: 'Build', done: false },
   { icon: Flame, title: 'Launch your campaign', text: 'Check your settings, then start or schedule it.', href: '/campaigns', cta: 'Review', done: false },
@@ -40,8 +40,8 @@ export default async function DashboardPage() {
   const ready = mailboxes.filter((m) => m.status === 'connected').length;
   const steps = STEPS.map((s) => {
     if (s.href === '/leads') return { ...s, done: leadCount > 0, cta: leadCount > 0 ? 'View' : s.cta, text: leadCount > 0 ? `${leadCount.toLocaleString('en-US')} ${leadCount === 1 ? 'lead' : 'leads'} in this workspace.` : s.text };
-    if (s.href === '/mailboxes') {
-      const text = mailboxes.length === 0 ? s.text : ready > 0 ? `${ready} ${ready === 1 ? 'mailbox' : 'mailboxes'} ready to send.` : 'No mailbox can send right now. Open Mailboxes to see why.';
+    if (s.href === '/channels/mailboxes') {
+      const text = mailboxes.length === 0 ? s.text : ready > 0 ? `${ready} ${ready === 1 ? 'mailbox' : 'mailboxes'} ready to send.` : 'No mailbox can send right now. Open Channels to see why.';
       return { ...s, done: ready > 0, cta: mailboxes.length > 0 ? 'View' : s.cta, text };
     }
     return s;
@@ -58,7 +58,7 @@ export default async function DashboardPage() {
             </h1>
             <p className="rise mt-3 max-w-md text-white/80" style={stagger(1)}>Connect a mailbox, import your leads and build your first sequence. Every lead moves through it on their own schedule.</p>
             <div className="rise mt-6 flex flex-wrap gap-3" style={stagger(2)}>
-              <Link href="/mailboxes" className={buttonStyles({ variant: 'secondary', size: 'lg' })}>Connect a mailbox<ArrowRight className="size-4" aria-hidden /></Link>
+              <Link href="/channels/mailboxes" className={buttonStyles({ variant: 'secondary', size: 'lg' })}>Connect a mailbox<ArrowRight className="size-4" aria-hidden /></Link>
               <Link href="/campaigns/new" className="inline-flex h-11 items-center rounded-md border border-white/30 px-5 text-base font-medium text-white transition-colors hover:bg-white/10 active:scale-[0.97]">Build a sequence</Link>
             </div>
           </div>
@@ -102,7 +102,7 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader><CardTitle>Mailboxes</CardTitle></CardHeader>
           {mailboxes.length === 0
-            ? <EmptyState icon={Mail} title="No mailboxes connected" description="Connection status, daily usage and bounce rate for each mailbox will show here." action={<Link href="/mailboxes" className={buttonStyles({ variant: 'secondary', size: 'sm' })}>Connect a mailbox</Link>} />
+            ? <EmptyState icon={Mail} title="No mailboxes connected" description="Connection status, daily usage and bounce rate for each mailbox will show here." action={<Link href="/channels/mailboxes" className={buttonStyles({ variant: 'secondary', size: 'sm' })}>Connect a mailbox</Link>} />
             : (
               <ul>
                 {mailboxes.map((m) => (

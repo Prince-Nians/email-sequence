@@ -1,17 +1,19 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, type Mailbox } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
-  describeRenderProblems, MAX_MAILBOXES_PER_WORKSPACE, mailboxStatus, renderTemplate, SAMPLE_LEAD, type SendTestInput, type SendTestResult, type TemplateLead, type ConnectMailboxInput, type MailboxCheckResult, type MailboxConnectionInput, type MailboxDto, type MailServerDto,
-  type MailSecurity, type ProtocolCheck, type UpdateMailboxInput,
+  describeRenderProblems, isOAuthProvider, MAX_MAILBOXES_PER_WORKSPACE, mailboxStatus, OAUTH_PROVIDER_LABEL, renderTemplate, SAMPLE_LEAD, type SendTestInput, type SendTestResult, type TemplateLead, type ConnectMailboxInput, type MailboxCheckResult, type MailboxConnectionInput, type MailboxDto, type MailServerDto,
+  type MailSecurity, type OAuthProvider, type ProtocolCheck, type UpdateMailboxInput,
 } from '@niansmail/shared';
 import { AuditService } from '../../common/audit.service';
 import { loadConfig } from '../../common/config';
+import { loadTemplateLead } from '../../common/template-lead';
 import { CryptoService } from '../../common/crypto.service';
 import { PrismaService } from '../../common/prisma.service';
 import { RateLimiter } from '../../common/rate-limiter';
 import { assertMailPort, MailHostError, resolveMailHost, type Resolver } from './mail-host-guard';
 import { MailProvider, type VerifyTarget } from './mail-provider';
+import { OAuthClient, OAuthError } from './oauth-client';
 
 export interface Actor { userId: string; ip?: string | null }
 
@@ -64,7 +66,7 @@ export class MailboxesService {
 
   constructor(
     private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly crypto: CryptoService,
-    private readonly limiter: RateLimiter, private readonly provider: MailProvider,
+    private readonly limiter: RateLimiter, private readonly provider: MailProvider, private readonly oauth: OAuthClient,
   ) {}
 
   /** Exposed so tests can tighten or loosen the rules. */
@@ -105,7 +107,7 @@ export class MailboxesService {
     this.log.log({ event: `mailbox.${kind}`, workspaceId, userId: actor.userId, host: s.host, port: s.port, ok });
   }
 
-  private async checkOne(kind: 'smtp' | 'imap', s: { host: string; port: number; security: MailSecurity; username?: string }, email: string, password: string): Promise<ProtocolCheck> {
+  private async checkOne(kind: 'smtp' | 'imap', s: { host: string; port: number; security: MailSecurity; username?: string }, email: string, password: string, oauth = false): Promise<ProtocolCheck> {
     const relaxed = this.policy.relaxed;
     let ip: string;
     try {
@@ -115,16 +117,17 @@ export class MailboxesService {
       if (e instanceof MailHostError) return { ok: false, message: e.message };
       throw e;
     }
-    const target: VerifyTarget = { host: s.host, ip, port: s.port, security: s.security, username: s.username ?? email, password };
+    const target: VerifyTarget = { host: s.host, ip, port: s.port, security: s.security, username: s.username ?? email, password, oauth };
     const opts = { strictTls: !relaxed, timeoutMs: this.policy.timeoutMs };
     return kind === 'smtp' ? this.provider.verifySmtp(target, opts) : this.provider.verifyImap(target, opts);
   }
 
-  private async runCheck(input: MailboxConnectionInput, ctx: { workspaceId: string; actor: Actor; kind: string }): Promise<MailboxCheckResult> {
+  /** `input.password` is the proof of login: a password, or an access token when `oauth` is true. */
+  private async runCheck(input: MailboxConnectionInput & { oauth?: boolean }, ctx: { workspaceId: string; actor: Actor; kind: string }): Promise<MailboxCheckResult> {
     return this.gate.run(async () => {
       const [smtp, imap] = await Promise.all([
-        this.checkOne('smtp', input.smtp, input.email, input.password),
-        this.checkOne('imap', input.imap, input.email, input.password),
+        this.checkOne('smtp', input.smtp, input.email, input.password, input.oauth),
+        this.checkOne('imap', input.imap, input.email, input.password, input.oauth),
       ]);
       this.record(`${ctx.kind}.smtp`, ctx.workspaceId, ctx.actor, input.smtp, smtp.ok);
       this.record(`${ctx.kind}.imap`, ctx.workspaceId, ctx.actor, input.imap, imap.ok);
@@ -157,6 +160,8 @@ export class MailboxesService {
     const id = existing?.id ?? randomUUID();
     const sealed = this.crypto.seal(JSON.stringify({ password: input.password }), aadFor(workspaceId, id));
     const settings = {
+      // A removed Google or Microsoft mailbox that is added again with a password becomes a password mailbox.
+      provider: 'smtp_imap' as const,
       fromName: input.fromName || null, dailyLimit: input.dailyLimit,
       smtpHost: input.smtp.host, smtpPort: input.smtp.port, smtpSecurity: input.smtp.security, smtpUsername: input.smtp.username ?? input.email,
       imapHost: input.imap.host, imapPort: input.imap.port, imapSecurity: input.imap.security, imapUsername: input.imap.username ?? input.email,
@@ -212,9 +217,102 @@ export class MailboxesService {
     }
   }
 
-  private connectionOf(m: Mailbox, password: string): MailboxConnectionInput {
+  /** What proves a login for this mailbox right now: its password, or a fresh access token made from its stored refresh token. */
+  private async openAuth(m: Mailbox): Promise<{ secret: string; oauth: boolean }> {
+    if (!isOAuthProvider(m.provider)) return { secret: await this.openPassword(m), oauth: false };
+    const provider = m.provider;
+    const label = OAUTH_PROVIDER_LABEL[provider];
+    const cached = this.oauth.cached(m.id);
+    if (cached) return { secret: cached, oauth: true };
+    const refreshToken = await this.openRefreshToken(m);
+    try {
+      const t = await this.oauth.refresh(provider, refreshToken);
+      this.oauth.remember(m.id, t.accessToken, t.expiresInSec);
+      // Microsoft hands out a new refresh token each time; the old one stops working after a while, so the new one is kept.
+      if (t.refreshToken && t.refreshToken !== refreshToken) await this.saveRefreshToken(m, t.refreshToken);
+      return { secret: t.accessToken, oauth: true };
+    } catch (e) {
+      this.oauth.forget(m.id);
+      if (e instanceof OAuthError && e.kind === 'invalid_grant') {
+        const message = `${label} no longer lets NiansMail use this account. Connect it again with Continue with ${label}.`;
+        await this.prisma.mailbox.update({ where: { id: m.id }, data: { lastCheckOk: false, lastCheckMessage: message, lastCheckedAt: new Date() } });
+        throw new ConflictException(message);
+      }
+      this.log.warn({ event: 'mailbox.oauth_refresh_failed', mailboxId: m.id, workspaceId: m.workspaceId, kind: e instanceof OAuthError ? e.kind : 'unknown' });
+      throw new ServiceUnavailableException(`We could not reach ${label} to renew the sign-in. Try again in a moment.`);
+    }
+  }
+
+  private async openRefreshToken(m: Mailbox): Promise<string> {
+    const cred = await this.prisma.mailboxCredential.findUnique({ where: { mailboxId: m.id } });
+    if (!cred) throw new ConflictException('This mailbox has no saved sign-in. Connect it again.');
+    try {
+      const parsed = JSON.parse(this.crypto.open(cred, aadFor(m.workspaceId, m.id))) as { refreshToken?: unknown };
+      if (typeof parsed.refreshToken !== 'string') throw new Error('malformed');
+      return parsed.refreshToken;
+    } catch {
+      this.log.error({ event: 'mailbox.credential_unreadable', mailboxId: m.id, workspaceId: m.workspaceId }, 'A saved mailbox sign-in could not be decrypted. Was ENCRYPTION_KEY changed?');
+      throw new ConflictException('The saved sign-in could not be read. Connect the mailbox again.');
+    }
+  }
+
+  private async saveRefreshToken(m: Mailbox, refreshToken: string): Promise<void> {
+    const sealed = this.crypto.seal(JSON.stringify({ refreshToken }), aadFor(m.workspaceId, m.id));
+    await this.prisma.mailboxCredential.update({ where: { mailboxId: m.id }, data: sealed });
+  }
+
+  /**
+   * Saves a mailbox that signed in with Google or Microsoft. The sign-in is proved the same way a password is: both mail
+   * servers must accept the access token before anything is saved. Connecting an address that is already connected the same
+   * way renews its sign-in; one connected with a password (or the other provider) must be removed first.
+   */
+  async connectOAuth(workspaceId: string, actor: Actor, input: { provider: OAuthProvider; email: string; fromName?: string | null; refreshToken: string; accessToken: string; expiresInSec: number }): Promise<{ mailbox: MailboxDto; renewed: boolean }> {
+    const { smtp, imap } = this.oauth.mailTargets(input.provider);
+    await this.throttle(workspaceId, actor.userId, [{ host: smtp.host, username: input.email }, { host: imap.host, username: input.email }]);
+    const result = await this.runCheck({
+      email: input.email, password: input.accessToken, oauth: true,
+      smtp: { ...smtp, username: input.email }, imap: { ...imap, username: input.email },
+    }, { workspaceId, actor, kind: 'oauth' });
+    if (!result.ok) throw this.failure(result);
+
+    const existing = await this.prisma.mailbox.findUnique({ where: { workspaceId_email: { workspaceId, email: input.email } } });
+    const active = existing && !existing.deletedAt;
+    if (active && existing.provider !== input.provider) {
+      throw new ConflictException('This mailbox is already connected with a different sign-in. Remove it first, then connect it again.');
+    }
+    if (!active && (await this.prisma.mailbox.count({ where: { workspaceId, deletedAt: null } })) >= MAX_MAILBOXES_PER_WORKSPACE) {
+      throw new BadRequestException(`A workspace can have up to ${MAX_MAILBOXES_PER_WORKSPACE} mailboxes. Remove one you no longer use first.`);
+    }
+    const id = existing?.id ?? randomUUID();
+    const sealed = this.crypto.seal(JSON.stringify({ refreshToken: input.refreshToken }), aadFor(workspaceId, id));
+    const server = (s: { host: string; port: number; security: MailSecurity }) => ({ host: s.host, port: s.port, security: s.security });
+    const connection = {
+      provider: input.provider,
+      smtpHost: server(smtp).host, smtpPort: smtp.port, smtpSecurity: smtp.security, smtpUsername: input.email,
+      imapHost: server(imap).host, imapPort: imap.port, imapSecurity: imap.security, imapUsername: input.email,
+      lastCheckOk: true, lastCheckMessage: null, lastCheckedAt: new Date(), deletedAt: null,
+    };
+    try {
+      const row = await this.prisma.$transaction(async (tx) => {
+        const m = existing
+          // Renewing keeps the person's chosen name, daily limit and pause. Restoring a removed one starts fresh.
+          ? await tx.mailbox.update({ where: { id }, data: active ? connection : { ...connection, fromName: input.fromName ?? null, dailyLimit: 30, pausedAt: null } })
+          : await tx.mailbox.create({ data: { id, workspaceId, email: input.email, createdBy: actor.userId, fromName: input.fromName ?? null, ...connection } });
+        await tx.mailboxCredential.upsert({ where: { mailboxId: id }, create: { mailboxId: id, ...sealed }, update: sealed });
+        return m;
+      });
+      this.oauth.remember(id, input.accessToken, input.expiresInSec);
+      await this.audit.log({ workspaceId, actorUserId: actor.userId, action: existing ? 'mailbox.reconnected' : 'mailbox.connected', targetType: 'mailbox', targetId: id, ip: actor.ip, metadata: { provider: input.provider } });
+      return { mailbox: toDto(row), renewed: Boolean(active) };
+    } catch (e) {
+      if (dup(e)) throw new ConflictException('This mailbox is already connected.');
+      throw e;
+    }
+  }
+
+  private connectionOf(m: Mailbox, password: string, oauth = false): MailboxConnectionInput & { oauth: boolean } {
     return {
-      email: m.email, password,
+      email: m.email, password, oauth,
       smtp: { host: m.smtpHost, port: m.smtpPort, security: m.smtpSecurity, username: m.smtpUsername },
       imap: { host: m.imapHost, port: m.imapPort, security: m.imapSecurity, username: m.imapUsername },
     };
@@ -224,7 +322,8 @@ export class MailboxesService {
   async recheck(workspaceId: string, actor: Actor, id: string): Promise<{ mailbox: MailboxDto; result: MailboxCheckResult }> {
     const m = await this.find(workspaceId, id);
     await this.throttle(workspaceId, actor.userId, [{ host: m.smtpHost, username: m.smtpUsername }, { host: m.imapHost, username: m.imapUsername }]);
-    const result = await this.runCheck(this.connectionOf(m, await this.openPassword(m)), { workspaceId, actor, kind: 'recheck' });
+    const auth = await this.openAuth(m);
+    const result = await this.runCheck(this.connectionOf(m, auth.secret, auth.oauth), { workspaceId, actor, kind: 'recheck' });
     const message = result.ok ? null : [result.smtp.ok ? null : `Sending: ${result.smtp.message}`, result.imap.ok ? null : `Replies: ${result.imap.message}`].filter(Boolean).join(' ');
     const row = await this.prisma.mailbox.update({ where: { id }, data: { lastCheckOk: result.ok, lastCheckMessage: message, lastCheckedAt: new Date() } });
     return { mailbox: toDto(row), result };
@@ -233,6 +332,9 @@ export class MailboxesService {
   /** Replace the password (for example after changing it with the provider). Only saved if the new one works. */
   async setPassword(workspaceId: string, actor: Actor, id: string, password: string): Promise<MailboxDto> {
     const m = await this.find(workspaceId, id);
+    if (isOAuthProvider(m.provider)) {
+      throw new BadRequestException(`This mailbox signs in with ${OAUTH_PROVIDER_LABEL[m.provider]}, so it has no password to change. To renew the sign-in, connect it again with Continue with ${OAUTH_PROVIDER_LABEL[m.provider]}.`);
+    }
     await this.throttle(workspaceId, actor.userId, [{ host: m.smtpHost, username: m.smtpUsername }, { host: m.imapHost, username: m.imapUsername }]);
     const result = await this.runCheck(this.connectionOf(m, password), { workspaceId, actor, kind: 'password' });
     if (!result.ok) throw this.failure(result);
@@ -257,13 +359,7 @@ export class MailboxesService {
     if (!member) throw new BadRequestException('Test emails can only be sent to this mailbox itself or to someone in this workspace. Use your own address.');
   }
 
-  private async leadForTest(workspaceId: string, leadId?: string): Promise<TemplateLead> {
-    if (!leadId) return SAMPLE_LEAD;
-    const l = await this.prisma.lead.findFirst({ where: { id: leadId, workspaceId, deletedAt: null } });
-    if (!l) throw new NotFoundException('Lead not found.');
-    const custom = (typeof l.customFields === 'object' && l.customFields !== null && !Array.isArray(l.customFields) ? l.customFields : {}) as Record<string, string | number | boolean | null>;
-    return { email: l.email, firstName: l.firstName, lastName: l.lastName, company: l.company, jobTitle: l.jobTitle, website: l.website, industry: l.industry, country: l.country, location: l.location, custom };
-  }
+  private leadForTest(workspaceId: string, leadId?: string): Promise<TemplateLead> { return loadTemplateLead(this.prisma, workspaceId, leadId); }
 
   async sendTest(workspaceId: string, actor: Actor, id: string, input: SendTestInput): Promise<SendTestResult> {
     const m = await this.find(workspaceId, id);
@@ -280,7 +376,7 @@ export class MailboxesService {
     const problem = describeRenderProblems({ missing: [...new Set([...subject.missing, ...body.missing])], unknown: [...new Set([...subject.unknown, ...body.unknown])] });
     if (problem) throw new BadRequestException(`This email cannot be sent yet: ${problem}`);
 
-    const password = await this.openPassword(m);
+    const auth = await this.openAuth(m);
     const label = `[Test] ${subject.text}`.slice(0, 300);
     const base = { to: input.to, subject: label };
     const smtp = { host: m.smtpHost, port: m.smtpPort, security: m.smtpSecurity, username: m.smtpUsername };
@@ -294,7 +390,7 @@ export class MailboxesService {
       throw e;
     }
     const result = await this.gate.run(() => this.provider.send(
-      { ...smtp, ip, password },
+      { ...smtp, ip, password: auth.secret, oauth: auth.oauth },
       {
         from: { name: m.fromName, address: m.email }, to: input.to, subject: label,
         text: `${body.text}\n\n--\nThis is a test message from NiansMail. It was sent only to you, and waits, conditions and tracking were skipped.`,
@@ -314,6 +410,7 @@ export class MailboxesService {
       this.prisma.mailboxCredential.deleteMany({ where: { mailboxId: id } }),
       this.prisma.mailbox.update({ where: { id }, data: { deletedAt: new Date(), pausedAt: new Date(), lastCheckOk: false } }),
     ]);
+    this.oauth.forget(id);
     await this.audit.log({ workspaceId, actorUserId: actor.userId, action: 'mailbox.removed', targetType: 'mailbox', targetId: id, ip: actor.ip });
   }
 }

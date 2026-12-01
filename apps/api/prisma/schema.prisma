@@ -74,6 +74,7 @@ model Workspace {
   segments     Segment[]
   leadImports  LeadImport[]
   mailboxes    Mailbox[]
+  channelConnections ChannelConnection[]
   campaigns    Campaign[]
   emailTemplates EmailTemplate[]
 
@@ -352,8 +353,12 @@ model LeadImport {
 // lives in `mailbox_credentials`, encrypted, and is only ever read by the code that connects to the mail server.
 // ---------------------------------------------------------------------------------------------------------------------
 
+/// smtp_imap = any account reached with a password over SMTP and IMAP. google and microsoft = signed in through the provider
+/// (OAuth); the same SMTP and IMAP servers are used, with an access token in place of a password.
 enum MailboxProvider {
   smtp_imap
+  google
+  microsoft
 }
 
 enum MailSecurity {
@@ -409,6 +414,57 @@ model MailboxCredential {
   mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
 
   @@map("mailbox_credentials")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// WhatsApp and SMS accounts a workspace connects (M7 groundwork). Only connecting, checking and removing exist; nothing is
+// sent through them yet. One connection per channel per workspace; each workspace brings its own provider account.
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum ChannelKind {
+  whatsapp
+  sms
+}
+
+enum ChannelProvider {
+  myoperator
+  twilio
+}
+
+model ChannelConnection {
+  id               String          @id @default(uuid()) @db.Uuid
+  workspaceId      String          @map("workspace_id") @db.Uuid
+  channel          ChannelKind
+  provider         ChannelProvider
+  /// Not secret. Twilio: { accountSid, phoneNumber }. MyOperator: { companyId, phoneNumberId, wabaId }. The secret part lives in `credential`.
+  config           Json
+  /// Null until a check has run. A MyOperator connection is never checked yet (its check call is not known), so it stays null.
+  lastCheckOk      Boolean?        @map("last_check_ok")
+  lastCheckMessage String?         @map("last_check_message")
+  lastCheckedAt    DateTime?       @map("last_checked_at") @db.Timestamptz
+  createdBy        String?         @map("created_by") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  credential ChannelCredential?
+
+  @@unique([workspaceId, channel])
+  @@map("channel_connections")
+}
+
+/// Encrypted with AES-256-GCM, the workspace and connection ids bound in as authenticated data. Never returned by the API.
+model ChannelCredential {
+  connectionId String   @id @map("connection_id") @db.Uuid
+  ciphertext   String
+  iv           String
+  keyVersion   Int      @default(1) @map("key_version")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  connection ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@map("channel_credentials")
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

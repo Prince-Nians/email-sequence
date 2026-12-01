@@ -24,6 +24,7 @@ import {
 import { STEP_GROUPS, STEP_META, summarize, TONE_CLASS } from './step-meta';
 import { TriggerCard } from './trigger-card';
 import type { Trigger } from './trigger';
+import { WhatsAppStepFields, type WhatsAppApi } from './whatsapp-fields';
 
 interface Ctx {
   issues: Issue[];
@@ -40,6 +41,8 @@ interface Ctx {
   test?: TestApi;
   /** Saved and starter templates to start an email from, and a way to save a step's email as a template. */
   templates?: TemplatesApi;
+  /** The workspace's WhatsApp connection, its approved templates, and sending a real test message. */
+  whatsapp?: WhatsAppApi;
 }
 
 export interface TemplateOption { id: string; group: string; label: string; subject: string; body: string }
@@ -229,13 +232,7 @@ function StepFields({ step, ctx }: { step: Step; ctx: Ctx }) {
           <p className="text-xs text-ink-3">This creates a task for a teammate. Nothing is sent to LinkedIn automatically.</p>
         </div>
       );
-    case 'whatsapp':
-      return (
-        <div className="grid gap-3">
-          <div><Label htmlFor={fid('m')}>Message</Label><Textarea id={fid('m')} value={c.message} onChange={set('message')} placeholder={'Hi {{first_name|there}}, …'} className="min-h-28" /></div>
-          <p className="text-xs text-ink-3">WhatsApp only lets a business start a conversation with a template that WhatsApp has approved. You will pick the template here once a WhatsApp Business number is connected, and only leads who agreed to be messaged are sent to.</p>
-        </div>
-      );
+    case 'whatsapp': return <WhatsAppStepFields step={step} patch={(p) => ctx.patch(step.id, p)} wa={ctx.whatsapp} />;
     case 'sms':
       return (
         <div className="grid gap-3">
@@ -399,8 +396,8 @@ function StepList({ steps, target, ctx }: { steps: Step[]; target: Target; ctx: 
   );
 }
 
-/** The draft lives in the page (so the channel bar can add steps too); this component only edits it. */
-export function SequenceBuilder({ steps, setSteps, issues, openId, setOpenId, schedule, trigger, meta, test, templates }: {
+/** The draft lives in the page (so the page can save it and test it); this component only edits it. */
+export function SequenceBuilder({ steps, setSteps, issues, openId, setOpenId, schedule, trigger, meta, test, templates, whatsapp }: {
   steps: Step[]; setSteps: React.Dispatch<React.SetStateAction<Step[]>>; issues: Issue[]; openId: string | null; setOpenId: (id: string | null) => void;
   /** When messages can go out (from the Settings tab), and a way to jump there to change it. */
   schedule: { text: string; onChange: () => void; timezone: string };
@@ -410,9 +407,10 @@ export function SequenceBuilder({ steps, setSteps, issues, openId, setOpenId, sc
   meta: Meta;
   test?: TestApi;
   templates?: TemplatesApi;
+  whatsapp?: WhatsAppApi;
 }) {
   const ctx: Ctx = {
-    issues, openId, setOpenId, meta, test, templates,
+    issues, openId, setOpenId, meta, test, templates, whatsapp,
     add: (t, i, type) => { const s = newStep(type, uid()); setSteps((p) => addStep(p, t, i, s, { waitId: uid() })); setOpenId(s.id); },
     remove: (id) => setSteps((p) => removeStep(p, id)),
     move: (id, d) => setSteps((p) => moveStep(p, id, d)),
@@ -432,7 +430,7 @@ export function SequenceBuilder({ steps, setSteps, issues, openId, setOpenId, sc
       {steps.length === 0 ? (
         <div className="rounded-lg border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
           <p className="font-medium">Your sequence is empty</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">Choose a channel at the top of the page, or use the button below. Each message after the first gets a wait before it (2 days to start) that you can change, and you can add if/else steps so each lead gets the right follow-up.</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">Use the button below to add your first step: email, a LinkedIn task, WhatsApp or SMS. Each message after the first gets a wait before it (2 days to start) that you can change, and you can add if/else steps so each lead gets the right follow-up.</p>
           <div className="mt-5"><AddMenu onPick={(t) => ctx.add({ parentId: null, lane: 'main' as Lane }, 0, t)} /></div>
         </div>
       ) : (

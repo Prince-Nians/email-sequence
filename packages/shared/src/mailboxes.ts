@@ -2,12 +2,30 @@ import { z } from 'zod';
 import { CONTROL_CHARS_MESSAGE, emailSchema, noControlChars } from './auth';
 
 /**
- * Contract for connecting a mailbox. Today one provider exists: any mail account reachable over SMTP (sending) and
- * IMAP (reading replies), which covers Gmail and Outlook with an app password, Yahoo, Zoho and custom domains.
- * Google and Microsoft sign-in (OAuth) arrive with their own providers once app credentials exist.
+ * Contract for connecting a mailbox. `smtp_imap` is any mail account reachable over SMTP (sending) and IMAP (reading
+ * replies) with a password: Gmail and Outlook with an app password, Yahoo, Zoho and custom domains. `google` and
+ * `microsoft` are accounts signed in through the provider (OAuth): the same servers, with an access token in place of a
+ * password. They work only on a server where the app's Google or Microsoft credentials have been added.
  */
-export const MAILBOX_PROVIDERS = ['smtp_imap'] as const;
+export const MAILBOX_PROVIDERS = ['smtp_imap', 'google', 'microsoft'] as const;
 export type MailboxProvider = (typeof MAILBOX_PROVIDERS)[number];
+
+/** The providers that sign in with OAuth, and what a person calls them. */
+export const OAUTH_PROVIDERS = ['google', 'microsoft'] as const;
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+export const OAUTH_PROVIDER_LABEL: Record<OAuthProvider, string> = { google: 'Google', microsoft: 'Microsoft' };
+export const isOAuthProvider = (p: string): p is OAuthProvider => (OAUTH_PROVIDERS as readonly string[]).includes(p);
+
+/** Which sign-in providers this server has credentials for. The buttons are only usable for the ones that are true. */
+export type OAuthAvailability = Record<OAuthProvider, boolean>;
+
+/**
+ * Where the sign-in window ends up. The API sends the browser to /oauth/done with these query parameters; that page tells
+ * the window that opened it, then closes. `message` is wording written by this app, never text from the provider.
+ */
+export const OAUTH_RESULT_STATUSES = ['connected', 'denied', 'failed'] as const;
+export type OAuthResultStatus = (typeof OAUTH_RESULT_STATUSES)[number];
+export interface OAuthResult { status: OAuthResultStatus; provider?: OAuthProvider; mailbox?: string; email?: string; message?: string }
 
 /** `connected` = the last connection check passed. `error` = it failed (see statusMessage). `paused` = a person stopped it. */
 export const MAILBOX_STATUSES = ['connected', 'error', 'paused'] as const;

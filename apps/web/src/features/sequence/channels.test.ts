@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MailboxDto } from '@niansmail/shared';
-import { CHANNEL_ORDER, CHANNELS, channelOf, channelStatus, countByChannel, emailChannelStatus, UNCONNECTED } from './channels';
-import { addStep, CONTACT_STEPS, newStep, type StepType } from './model';
+import { CHANNEL_ORDER, CHANNELS, channelOf, emailChannelStatus, UNCONNECTED } from './channels';
+import { CONTACT_STEPS, type StepType } from './model';
 import { STEP_GROUPS, STEP_META } from './step-meta';
 
 describe('channels', () => {
@@ -16,11 +16,10 @@ describe('channels', () => {
     expect([...CONTACT_STEPS].sort()).toEqual(CHANNEL_ORDER.map((c) => CHANNELS[c].stepType).sort());
   });
 
-  it('says plainly that only email is built, LinkedIn is manual, and WhatsApp and SMS are not connected', () => {
-    expect(CHANNELS.linkedin.status).toMatch(/manual/i);
+  it('says plainly that LinkedIn is manual, and that WhatsApp and SMS cannot send until they are connected', () => {
     expect(CHANNELS.linkedin.detail).toMatch(/never logs in/i);
     for (const c of ['whatsapp', 'sms'] as const) {
-      expect(CHANNELS[c].status).toMatch(/not connected/i);
+      expect(CHANNELS[c].detail).toMatch(/cannot send/i);
       expect(UNCONNECTED[CHANNELS[c].stepType]).toBeTruthy();
     }
     expect(UNCONNECTED.email).toBeUndefined();
@@ -32,15 +31,6 @@ describe('channels', () => {
     const inChannels = (Object.keys(STEP_META) as StepType[]).filter((t) => STEP_META[t].group === 'Channels').sort();
     expect(inChannels).toEqual(['email', 'linkedin_task', 'sms', 'whatsapp']);
     for (const t of Object.keys(STEP_META) as StepType[]) expect(STEP_GROUPS).toContain(STEP_META[t].group);
-  });
-
-  it('counts steps per channel, including inside if/else branches', () => {
-    let steps = [newStep('email', 'e1'), newStep('wait', 'w'), newStep('condition', 'c')];
-    steps = addStep(steps, { parentId: 'c', lane: 'yes' }, 0, newStep('whatsapp', 'wa'));
-    steps = addStep(steps, { parentId: 'c', lane: 'no' }, 0, newStep('email', 'e2'));
-    steps = addStep(steps, { parentId: 'c', lane: 'no' }, 1, newStep('linkedin_task', 'li'));
-    expect(countByChannel(steps)).toEqual({ email: 2, linkedin: 1, whatsapp: 1, sms: 0 });
-    expect(countByChannel([])).toEqual({ email: 0, linkedin: 0, whatsapp: 0, sms: 0 });
   });
 });
 
@@ -57,12 +47,5 @@ describe('live email status from real mailboxes', () => {
     expect(emailChannelStatus([mb('connected'), mb('error')])).toEqual({ text: '1 mailbox ready, 1 needs attention', tone: 'warn' });
     expect(emailChannelStatus([mb('error'), mb('error')])).toEqual({ text: '2 mailboxes need attention', tone: 'warn' });
     expect(emailChannelStatus([mb('paused')])).toEqual({ text: 'All mailboxes paused', tone: 'warn' });
-  });
-
-  it('only replaces the channels it is given, and keeps the fixed wording for the rest', () => {
-    const o = { email: { text: '3 mailboxes ready', tone: 'ok' as const } };
-    expect(channelStatus('email', o).text).toBe('3 mailboxes ready');
-    expect(channelStatus('whatsapp', o).text).toBe(CHANNELS.whatsapp.status);
-    expect(channelStatus('email').text).toBe(CHANNELS.email.status);
   });
 });

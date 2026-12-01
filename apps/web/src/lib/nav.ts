@@ -1,5 +1,5 @@
 import {
-  BarChart3, FileText, Flame, Inbox, LayoutDashboard, Mail, Plug, Send, Settings, ShieldCheck, Users,
+  BarChart3, FileText, Flame, Inbox, LayoutDashboard, MessagesSquare, Plug, Send, Settings, ShieldCheck, Users,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -29,7 +29,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Sending',
     items: [
-      item('/mailboxes', 'Mailboxes', Mail, 'M4', 'Connect Gmail, Microsoft 365 or SMTP accounts and set daily limits and schedules.'),
+      item('/channels', 'Channels', MessagesSquare, 'M4', 'Connect the mailboxes, WhatsApp numbers and SMS numbers campaigns send from.'),
       item('/warm-up', 'Warm-up', Flame, 'later', 'Gradually build sending volume on a mailbox. Needs a provider decision first.'),
       item('/deliverability', 'Deliverability', ShieldCheck, 'M6', 'Bounces, complaints, unsubscribes and the suppression list.'),
     ],
@@ -38,7 +38,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Others',
     items: [
-      item('/integrations', 'Integrations', Plug, 'M7', 'WhatsApp, SMS, webhooks and CRM connections.'),
+      item('/integrations', 'Integrations', Plug, 'M7', 'Webhooks and CRM connections.'),
       item('/settings', 'Settings', Settings, 'M2', 'Profile, workspace, team, security, API keys and billing.'),
     ],
   },

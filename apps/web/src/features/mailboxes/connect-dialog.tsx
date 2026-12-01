@@ -1,19 +1,21 @@
 'use client';
 
 import {
-  connectMailboxSchema, PROVIDER_PRESETS, type MailboxCheckResult, type MailboxDto, type MailSecurity, type ProviderPreset,
+  connectMailboxSchema, PROVIDER_PRESETS, type MailboxCheckResult, type MailboxDto, type MailSecurity, type OAuthAvailability, type ProviderPreset,
 } from '@niansmail/shared';
 import { AlertCircle, ArrowLeft, CheckCircle2, ChevronRight, Loader2, Mail, Server } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Label, Select } from '@/components/ui/field';
 import { FormField, PasswordField } from '@/components/ui/form-field';
-import { Input } from '@/components/ui/input';
+import { useRemote } from '@/features/leads/hooks';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { checkRows } from './format';
+import { describeNotConnected } from './oauth';
+import { OAuthButtons } from './oauth-buttons';
+import { useOAuthSignIn } from './use-oauth-sign-in';
 
 const SECURITY_LABEL: Record<MailSecurity, string> = { ssl: 'SSL/TLS (usually port 465 or 993)', starttls: 'STARTTLS (usually port 587 or 143)' };
 
@@ -76,6 +78,15 @@ function Flow({ path, onConnected, onClose }: { path: (p?: string) => string; on
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [result, setResult] = useState<MailboxCheckResult | null>(null);
+  const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
+
+  // Which of "Continue with Google / Microsoft" this server can do, and the sign-in itself, in a small window.
+  const { data: availability } = useRemote<OAuthAvailability>(`oauth-availability:${path()}`, () => api<OAuthAvailability>(path('/oauth')));
+  const signIn = useOAuthSignIn(path, async (r) => {
+    if (r.status === 'connected' && r.mailbox) {
+      try { onConnected(await api<MailboxDto>(path(`/${r.mailbox}`))); } catch { setNotice({ error: true, text: 'The mailbox was connected, but we could not load it. Close this and reload the page.' }); }
+    } else setNotice({ error: r.status !== 'denied', text: describeNotConnected(r) });
+  });
 
   const choose = (p: ProviderPreset) => {
     setPreset(p); setSmtp(toServer(p.smtp)); setImap(toServer(p.imap)); setShowServers(p.id === 'custom');
@@ -111,8 +122,18 @@ function Flow({ path, onConnected, onClose }: { path: (p?: string) => string; on
   };
 
   if (!preset) {
+    const allReady = availability?.google === true && availability.microsoft === true;
     return (
       <div>
+        <OAuthButtons availability={availability} waiting={signIn.waiting} onStart={(p) => { setNotice(null); void signIn.start(p); }} />
+        {signIn.waiting && (
+          <p role="status" className="mt-2 text-sm text-ink-2">Finish signing in in the window that opened. <button type="button" onClick={signIn.cancel} className="font-medium text-brand-700 hover:underline">Cancel</button></p>
+        )}
+        {(signIn.error || notice) && (
+          <p role="alert" className={cn('mt-2 text-sm', signIn.error || notice?.error ? 'text-danger' : 'text-ink-2')}>{signIn.error ?? notice?.text}</p>
+        )}
+
+        <div className="my-5 flex items-center gap-3 text-xs text-ink-3" role="separator" aria-label="or"><span className="h-px flex-1 bg-line" />or connect with an app password<span className="h-px flex-1 bg-line" /></div>
         <ul className="grid gap-2">
           {PROVIDER_PRESETS.map((p) => (
             <li key={p.id}>
@@ -125,8 +146,9 @@ function Flow({ path, onConnected, onClose }: { path: (p?: string) => string; on
           ))}
         </ul>
         <div className="mt-4 rounded-lg bg-canvas p-3 text-sm text-ink-2">
-          <p className="flex items-center gap-2 font-medium text-ink">One-click Google and Microsoft sign-in <Badge>Not available yet</Badge></p>
-          <p className="mt-1">It needs Google and Microsoft app credentials, which have not been set up. Until then, connect with an app password: it works for Gmail, Outlook and most providers, and the password is stored encrypted.</p>
+          {availability && !allReady
+            ? <p>Continue with Google and Microsoft need app credentials from Google and Microsoft, which whoever runs this NiansMail adds once. Until then, connect with an app password: it works for Gmail, Outlook and most providers, and the password is stored encrypted.</p>
+            : <p>Signing in with Google or Microsoft never shows us your password. An app password works for any provider, and is stored encrypted.</p>}
         </div>
       </div>
     );

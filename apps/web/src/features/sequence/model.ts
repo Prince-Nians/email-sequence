@@ -3,7 +3,7 @@
  * WORKFLOW_ENGINE.md as a tree (steps + if/else lanes). Persisting and publishing it is M5/M6;
  * until then it lives in memory only.
  */
-import { bracketPlaceholders, templateProblems } from '@niansmail/shared';
+import { bracketPlaceholders, parseTemplateVariables, templateProblems } from '@niansmail/shared';
 import { fromCondition, newRule, toCondition, type UiGroup } from '@/features/leads/filter-model';
 
 export type StepType =
@@ -30,6 +30,17 @@ export const CONDITION_OPTIONS = [
   { value: 'field', label: 'Lead field matches' },
 ] as const;
 
+/**
+ * A WhatsApp step sends an approved template, or plain text (which WhatsApp accepts only inside the 24 hours after the person
+ * last wrote to the business). Drafts saved before templates existed hold only a message, which is plain text.
+ */
+export const whatsappMode = (c: Record<string, string>): 'template' | 'text' => (c.mode === 'template' ? 'template' : c.mode === 'text' ? 'text' : c.message?.trim() ? 'text' : 'template');
+
+/** Whether any step, including inside if/else branches, is of this type. */
+export function hasStepType(steps: Step[], type: StepType): boolean {
+  return steps.some((s) => s.type === type || hasStepType(s.yes ?? [], type) || hasStepType(s.no ?? [], type));
+}
+
 let counter = 0;
 /** A fresh id for a draft step. */
 export const uid = () => `s${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -45,7 +56,7 @@ export function newStep(type: StepType, id: string): Step {
     webhook: { url: '' },
     notify: { message: '' },
     linkedin_task: { action: 'view_profile', note: '' },
-    whatsapp: { message: '' },
+    whatsapp: { mode: 'template', templateName: '', templateLanguage: 'en', variables: '', message: '' },
     sms: { message: '' },
     stop: {},
   };
@@ -154,7 +165,14 @@ export function validate(steps: Step[], opts: { unconnected?: Partial<Record<Ste
         if (prompts.length) issues.push({ stepId: s.id, message: `Replace ${prompts.join(', ')} with your own words before sending.` });
         if (problems.unknown.length) issues.push({ stepId: s.id, message: `${problems.unknown.map((n) => `{{${n}}}`).join(', ')} ${problems.unknown.length === 1 ? 'is not a variable' : 'are not variables'}. Use ones like {{first_name|there}} or {{company|your company}}.` });
       }
-      if ((s.type === 'whatsapp' || s.type === 'sms') && !c.message?.trim()) issues.push({ stepId: s.id, message: 'Write the message.' });
+      if (s.type === 'sms' && !c.message?.trim()) issues.push({ stepId: s.id, message: 'Write the message.' });
+      if (s.type === 'whatsapp') {
+        if (whatsappMode(c) === 'template') {
+          if (!c.templateName?.trim()) issues.push({ stepId: s.id, message: 'Choose the template to send.' });
+          const { problems } = parseTemplateVariables(c.variables);
+          if (problems.length) issues.push({ stepId: s.id, message: problems[0]! });
+        } else if (!c.message?.trim()) issues.push({ stepId: s.id, message: 'Write the message.' });
+      }
       if (s.type === 'wait' && !(Number(c.amount) > 0)) issues.push({ stepId: s.id, message: 'Enter a wait time above zero.' });
       if (s.type === 'filter' && !(s.filter && toCondition(s.filter))) issues.push({ stepId: s.id, message: 'Fill in at least one condition for leads to match.' });
       if (s.type === 'tag' && !c.tag?.trim()) issues.push({ stepId: s.id, message: 'Enter a tag name.' });

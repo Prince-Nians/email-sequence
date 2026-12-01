@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ALL_NAV } from '@/lib/nav';
 
-const BUILT = new Set(['/dashboard', '/campaigns', '/mailboxes', '/settings', '/leads', '/templates']);
+const BUILT = new Set(['/dashboard', '/campaigns', '/channels', '/settings', '/leads', '/templates']);
 
 export function generateStaticParams() {
   return ALL_NAV.filter((n) => !BUILT.has(n.href)).map((n) => ({ section: n.href.slice(1) }));

@@ -1,6 +1,6 @@
 'use client';
 
-import { STARTER_TEMPLATES, type CampaignDto, type SaveCampaignInput, type SendTestResult } from '@niansmail/shared';
+import { STARTER_TEMPLATES, type CampaignDto, type SaveCampaignInput, type SendTestResult, type WhatsAppTemplateDto, type WhatsAppTestResult } from '@niansmail/shared';
 import { CheckCircle2, ChevronRight, Hammer } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -11,28 +11,29 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { fromCondition, type UiGroup } from '@/features/leads/filter-model';
-import { useLeadsWorkspace } from '@/features/leads/hooks';
-import { relativeTime } from '@/features/mailboxes/format';
+import { connectionFor, useChannelConnections } from '@/features/channels/hooks';
+import { useLeadsWorkspace, useRemote } from '@/features/leads/hooks';
+import { canConnectAnother, relativeTime } from '@/features/mailboxes/format';
+import { ConnectMailboxDialog } from '@/features/mailboxes/connect-dialog';
 import { useMailboxes } from '@/features/mailboxes/hooks';
 import { SequenceBuilder, type TemplateOption, type TemplatesApi, type TestApi, type TestResult } from '@/features/sequence/builder';
 import { TemplateDialog } from '@/features/templates/template-dialog';
 import { useTemplates } from '@/features/templates/hooks';
-import { ChannelBar } from '@/features/sequence/channel-bar';
-import { CHANNELS, emailChannelStatus, UNCONNECTED, type Channel } from '@/features/sequence/channels';
-import { addStep, countSteps, newStep, uid, validate, type Step } from '@/features/sequence/model';
-import { SendingPanel } from '@/features/sequence/sending-panel';
+import { emailChannelStatus, UNCONNECTED } from '@/features/sequence/channels';
+import { countSteps, hasStepType, validate, whatsappMode, type Step } from '@/features/sequence/model';
+import type { WhatsAppApi } from '@/features/sequence/whatsapp-fields';
 import { SettingsPanel } from '@/features/sequence/settings-panel';
 import { defaultSettings, scheduleSummary, validateSettings, type CampaignSettings } from '@/features/sequence/settings';
 import { defaultTrigger, todayIn, validateTrigger, type Trigger } from '@/features/sequence/trigger';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { CampaignLeads } from './campaign-leads';
 import { MailboxPicker, TestPanel, type TestSetup } from './test-panel';
 import { describeTestResult, emailStepsInOrder, senderFor, testBlockReason } from './test-send';
 
 const TABS = [
   { id: 'sequence', label: 'Sequence', note: '' },
-  { id: 'leads', label: 'Leads', note: 'Choose who receives this campaign from your lists and segments. Choosing an audience arrives with running campaigns in milestone M6.' },
-  { id: 'sending', label: 'Sending', note: '' },
+  { id: 'leads', label: 'Leads', note: '' },
   { id: 'settings', label: 'Settings', note: '' },
   { id: 'activity', label: 'Activity', note: 'Every send, reply and failure for this campaign, per lead. It fills in after launch.' },
   { id: 'report', label: 'Report', note: 'Step-by-step performance, with each number labelled as provider-confirmed, tracked or estimated.' },
@@ -53,10 +54,11 @@ const errorText = (e: unknown) => {
 export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
   const { user } = useMe();
   const { ws, meta } = useLeadsWorkspace();
-  const { mailboxes } = useMailboxes();
+  const { mailboxes, path: mailboxPath, reload: reloadMailboxes, canManage: canConnect } = useMailboxes();
   const tpl = useTemplates();
   const [saveAs, setSaveAs] = useState<{ subject: string; body: string } | null>(null);
-  const [tplNotice, setTplNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
 
   const [id, setId] = useState<string | null>(initial?.id ?? null);
   const [version, setVersion] = useState(initial?.version ?? 1);
@@ -83,7 +85,7 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
   }, [dirty]);
 
   const save = async () => {
-    setSaving(true); setSaveError(null);
+    setSaving(true); setSaveError(null); setNotice(null);
     const body: Partial<SaveCampaignInput> = { name: name.trim() || 'Untitled campaign', steps: steps as unknown as SaveCampaignInput['steps'], settings, trigger: trigger as unknown as SaveCampaignInput['trigger'], mailboxId };
     try {
       const dto = id
@@ -119,6 +121,36 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
     setTestBusy(null);
   };
 
+  // ---- WhatsApp: the connection, its approved templates, and sending one real test message ----
+  const channelConns = useChannelConnections();
+  const waConnection = connectionFor(channelConns.connections, 'whatsapp');
+  const waState: WhatsAppApi['state'] = channelConns.connections === undefined ? 'loading' : !waConnection ? 'none' : waConnection.status === 'error' ? 'attention' : 'ready';
+  // MyOperator is only asked for its templates once this campaign has a WhatsApp step and the connection can answer.
+  const needTemplates = waState === 'ready' && hasStepType(steps, 'whatsapp');
+  const { data: waTemplates, error: waTemplatesError } = useRemote<WhatsAppTemplateDto[] | null>(`wa-templates:${ws.id}:${needTemplates}`, () => (needTemplates ? api<WhatsAppTemplateDto[]>(`/workspaces/${ws.id}/channels/whatsapp/templates`) : Promise.resolve(null)));
+  const [waBusy, setWaBusy] = useState<string | null>(null);
+  const [waResults, setWaResults] = useState<Record<string, TestResult>>({});
+  const sendWhatsApp = async (step: Step, to: { countryCode: string; number: string }) => {
+    setWaBusy(step.id);
+    let result: TestResult;
+    try {
+      const c = step.config;
+      const r = await api<WhatsAppTestResult>(`/workspaces/${ws.id}/channels/whatsapp/test`, {
+        body: {
+          countryCode: to.countryCode, number: to.number, mode: whatsappMode(c), templateName: c.templateName || undefined, language: c.templateLanguage || 'en',
+          variables: c.variables || undefined, message: c.message || undefined, leadId: testLeadId || undefined, confirmed: true,
+        },
+      });
+      result = r.ok ? { ok: true, text: `Sent to +${to.countryCode} ${to.number}. Check WhatsApp on that phone.` } : { ok: false, text: r.message ?? 'The test message could not be sent.' };
+    } catch (e) { result = { ok: false, text: errorText(e) }; }
+    setWaResults((prev) => ({ ...prev, [step.id]: result }));
+    setWaBusy(null);
+  };
+  const whatsappApi: WhatsAppApi = {
+    state: waState, canTest: channelConns.canManage, templates: waTemplates ?? undefined, templatesError: waTemplatesError ?? null,
+    busy: waBusy, results: waResults, send: (s, to) => void sendWhatsApp(s, to),
+  };
+
   const emails = useMemo(() => emailStepsInOrder(steps), [steps]);
   const emailLabel = (step: Step, i: number) => `Email ${i + 1}${step.config.subject ? `: ${step.config.subject}` : ''}`.slice(0, 80);
   const testApi: TestApi = {
@@ -145,20 +177,11 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
   ], [tpl.templates]);
   const templatesApi: TemplatesApi = { options: templateOptions, canSave: tpl.canWrite, saveAs: (step) => setSaveAs({ subject: step.config.subject ?? '', body: step.config.body ?? '' }) };
 
-  const channelStatus = useMemo(() => ({ email: emailChannelStatus(mailboxes) }), [mailboxes]);
   const issues = useMemo(() => validate(steps, { unconnected: UNCONNECTED }), [steps]);
   const triggerIssues = useMemo(() => validateTrigger(trigger, todayIn(settings.timezone)), [trigger, settings.timezone]);
   const toFix = issues.length + triggerIssues.length + validateSettings(settings).length;
   const stepCount = countSteps(steps);
   const current = TABS.find((t) => t.id === tab)!;
-
-  /** Adds a step for the channel to the end of the main sequence, opens it, and shows the sequence. */
-  const addChannelStep = (c: Channel) => {
-    const step = newStep(CHANNELS[c].stepType, uid());
-    setSteps((p) => addStep(p, { parentId: null, lane: 'main' }, p.length, step, { waitId: uid() }));
-    setOpenId(step.id);
-    setTab('sequence');
-  };
 
   return (
     <>
@@ -185,9 +208,7 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
         </div>
       </div>
       {saveError && <p role="alert" className="mt-2 text-sm text-danger">{saveError}</p>}
-      {tplNotice && <p role="status" className="mt-2 text-sm text-ok">{tplNotice}</p>}
-
-      <ChannelBar steps={steps} onAdd={addChannelStep} status={channelStatus} />
+      {notice && <p role="status" className="mt-2 text-sm text-ok">{notice}</p>}
 
       <div role="tablist" aria-label="Campaign sections" className="mt-4 flex gap-1 overflow-x-auto border-b border-line">
         {TABS.map((t) => (
@@ -203,21 +224,28 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
         <div hidden={tab !== 'sequence'}>
           <SequenceBuilder steps={steps} setSteps={setSteps} issues={issues} openId={openId} setOpenId={setOpenId}
             schedule={{ text: scheduleSummary(settings).slice(0, 3).join(', '), onChange: () => setTab('settings'), timezone: settings.timezone }}
-            trigger={{ value: trigger, onChange: setTrigger, issues: triggerIssues }} meta={meta} test={testApi} templates={templatesApi} />
+            trigger={{ value: trigger, onChange: setTrigger, issues: triggerIssues }} meta={meta} test={testApi} templates={templatesApi} whatsapp={whatsappApi} />
         </div>
-        {tab === 'sending' && (
-          <SendingPanel steps={steps} status={channelStatus}
-            emailExtra={<><MailboxPicker mailboxes={mailboxes} mailboxId={mailboxId} onChange={setMailboxId} sender={sender} /><TestPanel t={testSetup} /></>} />
-        )}
-        <div hidden={tab !== 'settings'}><SettingsPanel value={settings} onChange={setSettings} /></div>
-        {tab !== 'sequence' && tab !== 'sending' && tab !== 'settings' && (
+        {tab === 'leads' && <CampaignLeads workspaceId={ws.id} />}
+        <div hidden={tab !== 'settings'}>
+          <SettingsPanel value={settings} onChange={setSettings}
+            sending={{
+              chips: [sender ? `From ${sender.email}` : 'No mailbox yet', emailChannelStatus(mailboxes).text],
+              children: <><MailboxPicker mailboxes={mailboxes} mailboxId={mailboxId} onChange={setMailboxId} sender={sender} onConnect={canConnectAnother(canConnect, mailboxes?.length) ? () => setConnecting(true) : undefined} /><TestPanel t={testSetup} /></>,
+            }} />
+        </div>
+        {tab !== 'sequence' && tab !== 'leads' && tab !== 'settings' && (
           <Card><EmptyState icon={Hammer} title={`${current.label} is not built yet`} description={current.note} /></Card>
         )}
       </div>
+      {canConnect && (
+        <ConnectMailboxDialog open={connecting} onClose={() => setConnecting(false)} path={mailboxPath}
+          onConnected={(m) => { setConnecting(false); reloadMailboxes(); setMailboxId(m.id); setNotice(`Connected ${m.email}. This campaign will send from it. Save the draft to keep that choice.`); }} />
+      )}
       {saveAs && (
         <TemplateDialog open onClose={() => setSaveAs(null)} id={null} title="Save as template" path={tpl.path}
           initial={{ name: '', category: 'Cold outreach', subject: saveAs.subject, body: saveAs.body }}
-          onSaved={(t) => { setSaveAs(null); setTplNotice(`Saved "${t.name}" to your templates.`); tpl.reload(); }} />
+          onSaved={(t) => { setSaveAs(null); setNotice(`Saved "${t.name}" to your templates.`); tpl.reload(); }} />
       )}
     </>
   );

@@ -19,6 +19,8 @@ Status: the web app is deployed on Vercel. The API's build and start commands (t
 | API | `API_HOST` | `0.0.0.0` on any host where the platform routes traffic to the container |
 | API | `MAIL_TRANSPORT`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | your mail provider |
 | API | `PORT` | set by Render/Railway/Fly; used automatically unless `API_PORT` is set |
+| API | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional; turn on "Continue with Google" (both or neither). Created in the Google Cloud console, see INTEGRATIONS.md. Set as secrets on the host, never in git or chat |
+| API | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT` | optional; turn on "Continue with Microsoft" (id and secret both or neither). `MICROSOFT_TENANT` defaults to `common`. The Microsoft client secret expires |
 | Web | `API_URL` | the API's public https URL |
 | Web | `PROXY_SECRET` | same as the API's |
 | Web | `TRUSTED_PROXY_HOPS` | `1` on Vercel (Vercel states the client IP as the last `X-Forwarded-For` entry) |
@@ -66,6 +68,7 @@ If you still choose it: use "Import single project" twice (web with root `apps/w
 - Render sets `NODE_ENV=production` at runtime only. The build command installs with `NODE_ENV=development` on purpose: with production, pnpm would skip the build tools.
 - Node version: Render's default is newer than the Node 20 used for local verification. If the build or boot fails on the Node version, set `NODE_VERSION` in the Render environment (the API requires Node 20 or newer).
 - **Render's free plan cannot reach SMTP ports 25, 465 and 587** (it blocks outbound traffic to them since September 2025; a paid instance type lifts it for 465 and 587, and per reports not for 25). Two effects: (1) the app's own system emails (sign-up verification, password reset, invitations) fail on the free plan if `SMTP_PORT` is 465 or 587, so use a provider that offers port 2525 (for example Brevo, Mailgun, SendGrid, Postmark or SMTP2GO) or upgrade the instance; (2) **connecting a Gmail, Outlook, Yahoo or Zoho mailbox from the production API fails at the SMTP check**, because those providers use 465 or 587. IMAP (993) is not on the blocked list. Mailbox connections work normally in local development. Sending mail from mailboxes (milestone M6) has the same constraint, so plan a paid instance, a host that allows SMTP, or provider HTTP APIs (Gmail and Microsoft sign-in) before relying on production for mailboxes.
+- Google and Microsoft sign-in comes back to `<WEB_ORIGIN>/api/v1/oauth/<provider>/callback`; register exactly that address with each provider (INTEGRATIONS.md). Without the client ids and secrets the buttons are greyed out and nothing else changes. `OAUTH_DEV_BASE` is for a developer machine only and is refused in production.
 - Mailbox connections open outbound connections to servers users type in. The API refuses private addresses and non-mail ports; never set `MAIL_DEV_RELAXED=1` in production (the API refuses to boot with it).
 - Three new migrations, `m4_mailboxes`, `m6_campaign_drafts` and `email_templates`, are applied by the start command's `prisma migrate deploy` the first time the new version boots on Render, against the Neon database. They only add tables.
 - Keep every secret in the host's environment settings, never in the repo.

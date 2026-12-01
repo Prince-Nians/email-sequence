@@ -8,6 +8,13 @@ describe('navigation', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(ALL_NAV.every((n) => n.milestone.length > 0 && n.summary.length > 0)).toBe(true);
   });
+  it('has one Channels entry for mailboxes, WhatsApp and SMS, and no separate Mailboxes entry', () => {
+    const channels = ALL_NAV.filter((n) => n.href === '/channels');
+    expect(channels).toHaveLength(1);
+    expect(channels[0]!.label).toBe('Channels');
+    expect(ALL_NAV.some((n) => n.href === '/mailboxes' || n.label === 'Mailboxes')).toBe(false);
+    expect(ALL_NAV.find((n) => n.href === '/integrations')!.summary).not.toMatch(/whatsapp|sms/i);
+  });
   it('cn merges conflicting tailwind classes', () => {
     expect(cn('px-2', 'px-4')).toBe('px-4');
   });

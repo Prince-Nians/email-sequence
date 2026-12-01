@@ -59,11 +59,13 @@ Read endpoints need `lead:read` (every role); writes need `lead:write` (owner, a
 Filter conditions are the shared DSL (`packages/shared/src/conditions.ts`): rules `{type:'rule', field, operator, value}` and groups `{type:'group', op:'AND'|'OR'|'NOT', children[]}`. Fields are a whitelist (system fields, `tags`, `lists`, and `custom.<key>`).
 
 ### Mailboxes (`/workspaces/:id/mailboxes`)
-One provider today, `smtp_imap`: any account reachable over SMTP (sending) and IMAP (reading replies). Gmail, Outlook, Yahoo and Zoho work with an app password; custom domains with their own server settings. Reading a mailbox needs `campaign:read` (every role); everything else needs `mailbox:manage` (member, admin, owner). **No response ever contains the password.**
+Three providers: `smtp_imap` (any account reachable over SMTP and IMAP with a password: Gmail, Outlook, Yahoo and Zoho with an app password, custom domains with their own server settings), and `google` and `microsoft` (signed in through the provider with OAuth; the same servers with an access token). A signed-in mailbox has no password: `PUT /mailboxes/:mid/credentials` is refused for it (400). Reading a mailbox needs `campaign:read` (every role); everything else needs `mailbox:manage` (member, admin, owner). **No response ever contains the password.**
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/mailboxes` | The workspace's mailboxes (deleted ones are not listed) |
+| GET | `/mailboxes/oauth` | `campaign:read`. `{google: boolean, microsoft: boolean}`: which "Continue with" buttons this server has credentials for |
+| POST | `/mailboxes/oauth/:provider/start` | `mailbox:manage`, verified email, 20 an hour per person. `:provider` is `google` or `microsoft` (404 otherwise). Returns `{url}`: the provider's sign-in address (signed `state`, PKCE challenge, our redirect address, mail scopes; never the client secret). **503** with a plain message when this server has no credentials for the provider. Nothing is saved until the callback |
 | POST | `/mailboxes/test` | `{email, password, smtp:{host,port,security,username?}, imap:{…}}`. Connects to both servers and saves nothing. 200 with `{ok, smtp:{ok,message?,detail?}, imap:{…}}` |
 | POST | `/mailboxes` | Same body plus `fromName?`, `dailyLimit?` (1 to 500, default 30). Checks both servers first; if either fails, **400 `VALIDATION_ERROR` with `details` = the check result** and nothing is saved. On success 201 with the mailbox. 409 if the address is already connected; connecting a removed address restores it |
 | GET / PATCH | `/mailboxes/:mid` | PATCH `{fromName?, dailyLimit?}` |
@@ -114,3 +116,23 @@ M5/6 `/campaigns`, `/campaigns/:id/{start,pause,resume,cancel,duplicate,enroll}`
 Webhooks in: `/webhooks/:provider`. M8 `/analytics/*`. M9 `/billing/*`.
 
 Each endpoint is documented here with request/response schemas when implemented; zod schemas in `packages/shared` are the contract.
+
+### OAuth callback (not under a workspace)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/oauth/:provider/callback` | Where Google or Microsoft sends the browser back: `?code&state` (or `?error`). A page load, so the answer is **302 to `<web origin>/oauth/done?r=<signed result>`** (or `?e=session` when there is no session), never JSON, with `Cache-Control: no-store`. The address carries no wording, email or mailbox id: only a signed value, bound to the person and valid for 5 minutes, that the page reads back with `GET /oauth/result`. Needs the person's session cookie; the signed `state` (10 minutes) must name that same person, the workspace and this provider, and the person must still have `mailbox:manage`. Then: code traded for tokens (PKCE verifier derived from the state's nonce), a refresh token and the mail scopes required, the address read from the ID token, both mail servers logged in to with the access token, and only then the mailbox saved (new, renewed or restored). The result's `message` is wording written by this app, never text from the provider. 30 an hour per person |
+| GET | `/oauth/result?r=<signed result>` | Session required. Returns `{data: {status: connected|denied|failed, provider?, mailbox?, email?, message?}}` for a value this server signed for **this** person in the last 5 minutes; **404** for anything else (forged, edited, someone else's, expired, missing). This is what the sign-in window shows and tells the page that opened it |
+
+### Channels (`/workspaces/:id/channels`)
+WhatsApp and SMS accounts a workspace connects, one per channel. Reading needs `campaign:read` (every role); connecting, checking and removing need `integrations:manage` (admin, owner). **No response ever contains the Auth Token or API key**, and the Account SID is shown only as its last four characters. Nothing is sent through these yet.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/channels` | `[{channel: whatsapp|sms, provider: myoperator|twilio, status: saved|connected|error, statusMessage, phoneNumber, accountHint, lastCheckedAt, createdAt}]` |
+| PUT | `/channels/sms` | `{accountSid, authToken, phoneNumber}` (E.164). Verified email required. Checks Twilio first (account, then number) and saves only if both pass, else **400** with `details: {ok: false, message}` in plain words and nothing saved. Replaces an existing SMS connection. 12 a minute per person, 60 an hour per workspace, 10 per 10 minutes per Account SID across everyone |
+| PUT | `/channels/whatsapp` | `{apiKey, companyId, phoneNumberId, wabaId}`. Checked with one read-only call to MyOperator (the phone numbers under the WABA): a refused login or an unknown phone number id is **400** and nothing is saved; an answer that was not expected is saved with `status: saved` and a message saying it is not confirmed |
+| GET | `/channels/whatsapp/templates` | `campaign:write`. The approved templates on the connected MyOperator account: `[{name, language, category, bodyText}]`. 404 if WhatsApp is not connected, 409 if the connection needs attention, 503 if MyOperator cannot answer. 30 a minute per person |
+| POST | `/channels/whatsapp/test` | `integrations:manage`, verified email. Sends **one real WhatsApp message**: `{countryCode, number, mode: template|text, templateName?, language?, variables?, message?, leadId?, confirmed: true}`. `variables` is one `name: value` per line; values and `message` are filled in like email templates, from a sample lead or `leadId`, and an unresolved variable is a 400 that sends nothing. `confirmed` must be true. 200 `{ok, messageId?, message?, code?}`: a refusal by MyOperator is `ok: false` in plain words (with its `CHAT_xxxx` code when it gave one). 3 an hour to one number, 10 attempts an hour per workspace, 30 an hour per person. The audit record names the channel and mode, never the number |
+| POST | `/channels/:channel/check` | Re-checks a saved connection with its stored secret and records the result: `{connection, result: {ok, message}}`. 404 if not connected |
+| DELETE | `/channels/:channel` | Deletes the connection and its encrypted secret at once. The provider account is untouched. 404 for an unknown channel or one not connected |
+

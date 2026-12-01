@@ -5,6 +5,7 @@ import { CommonModule } from './common/common.module';
 import { AllExceptionsFilter } from './common/http-exception.filter';
 import { AuthModule } from './modules/auth/auth.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
+import { ChannelConnectionsModule } from './modules/channel-connections/channel-connections.module';
 import { HealthModule } from './modules/health/health.module';
 import { LeadsModule } from './modules/leads/leads.module';
 import { MailModule } from './modules/mail/mail.module';
@@ -33,6 +34,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     WorkspacesModule,
     LeadsModule,
     MailboxesModule,
+    ChannelConnectionsModule,
     CampaignsModule,
     TemplatesModule,
     HealthModule,

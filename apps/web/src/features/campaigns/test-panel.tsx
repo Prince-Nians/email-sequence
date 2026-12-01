@@ -2,6 +2,7 @@
 
 import type { LeadDto, MailboxDto } from '@niansmail/shared';
 import { displayName, SAMPLE_LEAD } from '@niansmail/shared';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Label, Select } from '@/components/ui/field';
@@ -26,11 +27,19 @@ export interface TestSetup {
   workspaceId: string;
 }
 
-/** Which mailbox this campaign sends from. Left empty, tests use the first connected mailbox. */
-export function MailboxPicker({ mailboxes, mailboxId, onChange, sender }: { mailboxes: MailboxDto[] | undefined; mailboxId: string | null; onChange: (id: string | null) => void; sender: MailboxDto | undefined }) {
+/**
+ * Which mailbox this campaign sends from. Left empty, tests use the first connected mailbox. `onConnect` opens the connect
+ * dialog on this screen, so another mailbox can be added without leaving the campaign; it is left out for people who may not
+ * connect mailboxes, and when the workspace already has the most it allows.
+ */
+export function MailboxPicker({ mailboxes, mailboxId, onChange, sender, onConnect }: {
+  mailboxes: MailboxDto[] | undefined; mailboxId: string | null; onChange: (id: string | null) => void; sender: MailboxDto | undefined; onConnect?: () => void;
+}) {
   if (!mailboxes) return <p className="text-sm text-ink-3">Checking your mailboxes…</p>;
   if (mailboxes.length === 0) {
-    return <p className="text-sm text-ink-2">No mailbox is connected yet. <Link href="/mailboxes" className="font-medium text-brand-700 hover:underline">Connect one</Link> to send.</p>;
+    return onConnect
+      ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-ink-2">No mailbox is connected yet.</p><Button type="button" size="sm" onClick={onConnect}>Connect a mailbox</Button></div>
+      : <p className="text-sm text-ink-2">No mailbox is connected yet. Ask an admin or member to connect one on the <Link href="/channels/mailboxes" className="font-medium text-brand-700 hover:underline">Mailboxes</Link> page.</p>;
   }
   const label: Record<MailboxDto['status'], string> = { connected: 'connected', error: 'needs attention', paused: 'paused' };
   return (
@@ -41,6 +50,9 @@ export function MailboxPicker({ mailboxes, mailboxId, onChange, sender }: { mail
         {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email} ({label[m.status]})</option>)}
       </Select>
       <p className="mt-1.5 text-xs text-ink-3">The mailbox this campaign sends from. Several mailboxes sharing one campaign arrive with sending in milestone M6.</p>
+      {onConnect && (
+        <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={onConnect}><Plus className="size-4" aria-hidden />Connect another mailbox</Button>
+      )}
     </div>
   );
 }

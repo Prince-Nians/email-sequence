@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkRows, relativeTime } from './format';
+import { MAX_MAILBOXES_PER_WORKSPACE } from '@niansmail/shared';
+import { canConnectAnother, checkRows, relativeTime } from './format';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -27,5 +28,16 @@ describe('checkRows', () => {
     const rows = checkRows({ smtp: { ok: true }, imap: { ok: false, message: 'No.', detail: 'x' } });
     expect(rows.map((r) => r.label)).toEqual(['Sending (SMTP)', 'Reading replies (IMAP)']);
     expect(rows[1]).toMatchObject({ ok: false, message: 'No.', detail: 'x' });
+  });
+});
+
+describe('canConnectAnother', () => {
+  it('is offered to people who can connect mailboxes, once the list has loaded, until the workspace is full', () => {
+    expect(canConnectAnother(true, 0)).toBe(true);
+    expect(canConnectAnother(true, 1)).toBe(true);
+    expect(canConnectAnother(true, MAX_MAILBOXES_PER_WORKSPACE - 1)).toBe(true);
+    expect(canConnectAnother(true, MAX_MAILBOXES_PER_WORKSPACE)).toBe(false);
+    expect(canConnectAnother(true, undefined)).toBe(false);
+    expect(canConnectAnother(false, 1)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { Bell, Clock, Filter, GitBranch, Linkedin, Mail, MessageCircle, OctagonX, PenLine, Smartphone, Tag, Webhook, type LucideIcon } from 'lucide-react';
 import { describe, toCondition, type CustomFieldDef } from '@/features/leads/filter-model';
-import type { Step, StepType } from './model';
+import { whatsappMode, type Step, type StepType } from './model';
 
 export type Tone = 'brand' | 'warn' | 'info' | 'ok' | 'neutral' | 'danger';
 export const TONE_CLASS: Record<Tone, string> = {
@@ -13,7 +13,7 @@ export const TONE_CLASS: Record<Tone, string> = {
 };
 
 export const STEP_META: Record<StepType, { label: string; icon: LucideIcon; group: string; hint: string; tone: Tone }> = {
-  email: { label: 'Send email', icon: Mail, group: 'Channels', hint: 'Sent from one of the campaign mailboxes', tone: 'brand' },
+  email: { label: 'Send email', icon: Mail, group: 'Channels', hint: 'Sent from the campaign\'s mailbox', tone: 'brand' },
   linkedin_task: { label: 'LinkedIn task', icon: Linkedin, group: 'Channels', hint: 'A person does it, nothing is automated', tone: 'info' },
   whatsapp: { label: 'Send WhatsApp message', icon: MessageCircle, group: 'Channels', hint: 'Needs a connected WhatsApp Business number', tone: 'ok' },
   sms: { label: 'Send SMS', icon: Smartphone, group: 'Channels', hint: 'Needs a connected SMS number', tone: 'neutral' },
@@ -41,7 +41,7 @@ export function summarize(s: Step, custom: CustomFieldDef[] = []): string {
     case 'webhook': return c.url?.trim() || 'No URL yet';
     case 'notify': return c.message?.trim() || 'No message yet';
     case 'linkedin_task': return (c.action ?? '').replace(/_/g, ' ');
-    case 'whatsapp':
+    case 'whatsapp': return whatsappMode(c) === 'template' ? (c.templateName?.trim() ? `Template: ${c.templateName.trim()}` : 'No template yet') : (c.message?.trim() || 'No message yet');
     case 'sms': return c.message?.trim() || 'No message yet';
     case 'stop': return 'Lead leaves the sequence';
   }

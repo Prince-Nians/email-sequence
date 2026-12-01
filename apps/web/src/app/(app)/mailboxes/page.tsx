@@ -1,14 +1,7 @@
-import type { Metadata } from 'next';
-import { PageHeader } from '@/components/shell/page-header';
-import { MailboxesView } from '@/features/mailboxes/mailboxes-view';
+import { redirect } from 'next/navigation';
+import { CHANNELS_HOME } from '@/features/channels/tabs';
 
-export const metadata: Metadata = { title: 'Mailboxes' };
-
-export default function MailboxesPage() {
-  return (
-    <>
-      <PageHeader title="Mailboxes" description="The email accounts campaigns send from, with daily limits and a connection check for sending and for reading replies." />
-      <MailboxesView />
-    </>
-  );
+/** The mailboxes now live under Channels. This keeps old links and bookmarks working. */
+export default function OldMailboxesAddress() {
+  redirect(CHANNELS_HOME);
 }

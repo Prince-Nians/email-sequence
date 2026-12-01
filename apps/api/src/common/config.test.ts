@@ -29,6 +29,27 @@ describe('configuration fails closed', () => {
   });
 });
 
+describe('Google and Microsoft sign-in settings', () => {
+  const dev = { ...base, NODE_ENV: 'development' };
+  it('are optional, and a provider needs both its id and its secret', () => {
+    expect(loadConfig({ ...dev } as NodeJS.ProcessEnv)).toMatchObject({ MICROSOFT_TENANT: 'common' });
+    expect(() => loadConfig({ ...dev, GOOGLE_CLIENT_ID: 'id' } as NodeJS.ProcessEnv)).toThrow(/GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together/);
+    expect(() => loadConfig({ ...dev, MICROSOFT_CLIENT_SECRET: 'secret' } as NodeJS.ProcessEnv)).toThrow(/MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET must be set together/);
+    expect(loadConfig({ ...dev, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' } as NodeJS.ProcessEnv).GOOGLE_CLIENT_ID).toBe('id');
+  });
+  it('only accept a tenant that is safe to put in a web address', () => {
+    expect(loadConfig({ ...dev, MICROSOFT_TENANT: 'organizations' } as NodeJS.ProcessEnv).MICROSOFT_TENANT).toBe('organizations');
+    expect(loadConfig({ ...dev, MICROSOFT_TENANT: 'contoso.onmicrosoft.com' } as NodeJS.ProcessEnv).MICROSOFT_TENANT).toBe('contoso.onmicrosoft.com');
+    for (const bad of ['a/b', 'x?y=1', 'evil.example/../..', 'a b', '']) expect(() => loadConfig({ ...dev, MICROSOFT_TENANT: bad } as NodeJS.ProcessEnv)).toThrow(/Invalid environment configuration/);
+  });
+  it('allow the practice sign-in only outside production and only with the relaxed mail rules', () => {
+    expect(() => loadConfig({ ...dev, OAUTH_DEV_BASE: 'http://127.0.0.1:2590' } as NodeJS.ProcessEnv)).toThrow(/OAUTH_DEV_BASE needs MAIL_DEV_RELAXED=1/);
+    expect(loadConfig({ ...dev, OAUTH_DEV_BASE: 'http://127.0.0.1:2590', MAIL_DEV_RELAXED: '1' } as NodeJS.ProcessEnv).OAUTH_DEV_BASE).toBe('http://127.0.0.1:2590');
+    const prod = { ...base, NODE_ENV: 'production', PROXY_SECRET: 'p'.repeat(20), MAIL_TRANSPORT: 'smtp', SMTP_HOST: 'smtp.example.com', MAIL_FROM: 'a <a@example.com>' };
+    expect(() => loadConfig({ ...prod, OAUTH_DEV_BASE: 'http://127.0.0.1:2590' } as NodeJS.ProcessEnv)).toThrow(/OAUTH_DEV_BASE cannot be used in production/);
+  });
+});
+
 describe('dev outbox exposure (finding: failed open when NODE_ENV was unset)', () => {
   it('needs an explicit flag AND a development or test environment', () => {
     expect(devOutboxEnabled({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).toBe(false);

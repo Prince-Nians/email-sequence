@@ -20,9 +20,9 @@ export function senderFor(mailboxes: MailboxDto[] | undefined, mailboxId: string
 /** Why a test cannot be sent, or '' when it can. */
 export function testBlockReason(mailboxes: MailboxDto[] | undefined, sender: MailboxDto | undefined): string {
   if (!mailboxes) return 'Checking your mailboxes…';
-  if (mailboxes.length === 0) return 'Connect a mailbox first (Mailboxes in the menu), then you can send a test.';
-  if (!sender) return 'No mailbox is working right now. Open Mailboxes to see why.';
-  if (sender.status === 'paused') return `${sender.email} is paused. Resume it on the Mailboxes page to send a test.`;
+  if (mailboxes.length === 0) return 'Connect a mailbox first (Channels in the menu), then you can send a test.';
+  if (!sender) return 'No mailbox is working right now. Open Channels to see why.';
+  if (sender.status === 'paused') return `${sender.email} is paused. Resume it under Channels to send a test.`;
   return '';
 }
 

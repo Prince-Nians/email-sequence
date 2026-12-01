@@ -36,7 +36,11 @@ function Check({ id, label, hint, checked, disabled, onChange }: { id: string; l
   );
 }
 
-export function SettingsPanel({ value, onChange }: { value: CampaignSettings; onChange: (s: CampaignSettings) => void }) {
+/**
+ * `sending` is the mailbox choice and test sending, built by the page because they need the workspace's mailboxes. It is shown
+ * as the first section; `chips` summarise it while it is collapsed.
+ */
+export function SettingsPanel({ value, onChange, sending }: { value: CampaignSettings; onChange: (s: CampaignSettings) => void; sending?: { chips: string[]; children: ReactNode } }) {
   const set = <K extends keyof CampaignSettings>(k: K, v: CampaignSettings[K]) => onChange({ ...value, [k]: v });
   const errors = validateSettings(value);
   const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [value.timezone];
@@ -44,7 +48,12 @@ export function SettingsPanel({ value, onChange }: { value: CampaignSettings; on
 
   return (
     <div className="mx-auto grid max-w-2xl gap-4">
-      <Section title="Schedule and limits" subtitle="When messages can go out, and how many emails per day. Which channels and mailboxes send is on the Sending tab." chips={scheduleSummary(value)} defaultOpen>
+      {sending && (
+        <Section title="Mailbox and test emails" subtitle="Which mailbox this campaign sends from, and a way to send the emails to yourself first." chips={sending.chips} defaultOpen>
+          <div className="grid gap-4">{sending.children}</div>
+        </Section>
+      )}
+      <Section title="Schedule and limits" subtitle="When messages can go out, and how many emails per day." chips={scheduleSummary(value)} defaultOpen>
         <div className="grid gap-5">
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Sending days</legend>

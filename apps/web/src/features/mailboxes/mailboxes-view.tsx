@@ -1,7 +1,7 @@
 'use client';
 
-import { updateMailboxSchema, type MailboxCheckResult, type MailboxDto } from '@niansmail/shared';
-import { Loader2, Mail, MoreHorizontal, Pause, Play, RefreshCw } from 'lucide-react';
+import { isOAuthProvider, MAX_MAILBOXES_PER_WORKSPACE, OAUTH_PROVIDER_LABEL, updateMailboxSchema, type MailboxCheckResult, type MailboxDto } from '@niansmail/shared';
+import { Loader2, Mail, MoreHorizontal, Pause, Play, Plus, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { CheckResult, checkFromError, ConnectMailboxDialog } from './connect-dialog';
-import { relativeTime } from './format';
+import { canConnectAnother, relativeTime } from './format';
 import { useMailboxes } from './hooks';
+import { describeNotConnected } from './oauth';
+import { useOAuthSignIn } from './use-oauth-sign-in';
 
 const GRID = 'md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1fr)_auto]';
 
@@ -40,7 +42,7 @@ function RowMenu({ label, items }: { label: string; items: { label: string; onCl
     <div ref={ref} className="relative">
       <Button variant="ghost" size="sm" aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}><MoreHorizontal className="size-4" aria-hidden /></Button>
       {open && (
-        <div id={id} role="menu" className="pop-in absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border border-line bg-surface p-1 shadow-pop">
+        <div id={id} role="menu" className="pop-in absolute left-0 top-full z-20 mt-1 w-48 rounded-lg md:left-auto md:right-0 border border-line bg-surface p-1 shadow-pop">
           {items.map((it) => (
             <button key={it.label} type="button" role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
               className={cn('flex w-full rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-sunken', it.danger && 'text-danger hover:bg-danger-bg')}>{it.label}</button>
@@ -108,6 +110,11 @@ export function MailboxesView() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const done = (text: string) => { setModal(null); setNotice({ tone: 'ok', text }); reload(); };
   const fail = (e: unknown) => setNotice({ tone: 'error', text: e instanceof ApiError ? e.message : 'Something went wrong. Try again.' });
+  // Signing a Google or Microsoft mailbox in again, for example after the provider stopped honouring the old sign-in.
+  const signIn = useOAuthSignIn(path, (r) => {
+    if (r.status === 'connected') done(r.message ?? `Signed in again as ${r.email ?? 'the mailbox'}.`);
+    else setNotice({ tone: r.status === 'denied' ? 'ok' : 'error', text: describeNotConnected(r) });
+  });
 
   type Outcome = string | { tone: 'ok' | 'error'; text: string };
   const act = async (m: MailboxDto, fn: () => Promise<Outcome>) => {
@@ -120,7 +127,10 @@ export function MailboxesView() {
   });
   const pause = (m: MailboxDto, paused: boolean) => act(m, async () => { await api(path(`/${m.id}/${paused ? 'pause' : 'resume'}`), { method: 'POST', body: {} }); return paused ? `Paused ${m.email}. It will not send until you resume it.` : `Resumed ${m.email}.`; });
   const remove = (m: MailboxDto) => {
-    if (!window.confirm(`Remove ${m.email}? Its saved password is erased and campaigns can no longer send from it. You can connect it again later.`)) return;
+    const text = isOAuthProvider(m.provider)
+      ? `Remove ${m.email}? NiansMail's saved sign-in is erased and campaigns can no longer send from it. This does not remove NiansMail's access in your ${OAUTH_PROVIDER_LABEL[m.provider]} account: you can do that under connected apps in that account. You can connect it again later.`
+      : `Remove ${m.email}? Its saved password is erased and campaigns can no longer send from it. You can connect it again later.`;
+    if (!window.confirm(text)) return;
     void act(m, async () => { await api(path(`/${m.id}`), { method: 'DELETE' }); return `Removed ${m.email}.`; });
   };
 
@@ -128,6 +138,13 @@ export function MailboxesView() {
 
   return (
     <>
+      {signIn.waiting && (
+        <p role="status" className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink-2">
+          <Loader2 className="size-4 animate-spin" aria-hidden />Finish signing in with {OAUTH_PROVIDER_LABEL[signIn.waiting]} in the window that opened.
+          <button type="button" onClick={signIn.cancel} className="font-medium text-brand-700 hover:underline">Cancel</button>
+        </p>
+      )}
+      {signIn.error && <p role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">{signIn.error}</p>}
       {notice && (
         <p role={notice.tone === 'error' ? 'alert' : 'status'} className={cn('mb-4 rounded-lg border px-3 py-2 text-sm', notice.tone === 'ok' ? 'border-ok/30 bg-ok-bg text-ok' : 'border-danger/30 bg-danger-bg text-danger')}>{notice.text}</p>
       )}
@@ -144,8 +161,16 @@ export function MailboxesView() {
         </Card>
       )}
       {mailboxes && mailboxes.length > 0 && (
-        <Card className="overflow-hidden">
-          <div className={cn('hidden gap-4 border-b border-line bg-canvas px-5 py-2.5 text-xs font-medium text-ink-3 md:grid', GRID)}>
+        <>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-ink-2">{mailboxes.length} {mailboxes.length === 1 ? 'mailbox' : 'mailboxes'} connected</p>
+          {canConnectAnother(canManage, mailboxes.length)
+            ? <Button onClick={() => setModal({ kind: 'connect' })}><Plus className="size-4" aria-hidden />Connect another mailbox</Button>
+            : canManage && <p className="text-sm text-ink-3">A workspace can have up to {MAX_MAILBOXES_PER_WORKSPACE} mailboxes. Remove one to connect another.</p>}
+        </div>
+        {/* Not overflow-hidden: a row's "more" menu hangs below the last row and would be cut off. The header rounds its own corners instead. */}
+        <Card>
+          <div className={cn('hidden gap-4 rounded-t-lg border-b border-line bg-canvas px-5 py-2.5 text-xs font-medium text-ink-3 md:grid', GRID)}>
             <span>Mailbox</span><span>Status</span><span>Daily limit</span><span>Last checked</span><span className="w-[7.5rem]"><span className="sr-only">Actions</span></span>
           </div>
           <ul>
@@ -153,7 +178,7 @@ export function MailboxesView() {
               <li key={m.id} className={cn('grid items-center gap-x-4 gap-y-2 border-b border-line px-5 py-3.5 last:border-b-0', GRID)}>
                 <div className="min-w-0">
                   <p className="truncate font-medium">{m.email}</p>
-                  <p className="truncate text-xs text-ink-3">{m.fromName ? `${m.fromName} · ` : ''}{m.smtp.host}</p>
+                  <p className="truncate text-xs text-ink-3">{m.fromName ? `${m.fromName} · ` : ''}{isOAuthProvider(m.provider) ? `Signed in with ${OAUTH_PROVIDER_LABEL[m.provider]}` : m.smtp.host}</p>
                   {m.status === 'error' && m.statusMessage && <p className="mt-1 text-sm text-danger">{m.statusMessage}</p>}
                 </div>
                 <div><StatusBadge m={m} /></div>
@@ -170,7 +195,10 @@ export function MailboxesView() {
                       )}
                       {canManage && <RowMenu label={`More actions for ${m.email}`} items={[
                         { label: 'Edit name and limit', onClick: () => setModal({ kind: 'edit', m }) },
-                        { label: 'Update password', onClick: () => setModal({ kind: 'password', m }) },
+                        // A signed-in mailbox has no password to change; what goes stale is the sign-in, so that is what is offered.
+                        isOAuthProvider(m.provider)
+                          ? { label: `Sign in with ${OAUTH_PROVIDER_LABEL[m.provider]} again`, onClick: () => void signIn.start(m.provider as 'google' | 'microsoft') }
+                          : { label: 'Update password', onClick: () => setModal({ kind: 'password', m }) },
                         { label: 'Remove mailbox', danger: true, onClick: () => remove(m) },
                       ]} />}
                     </>
@@ -180,6 +208,7 @@ export function MailboxesView() {
             ))}
           </ul>
         </Card>
+        </>
       )}
       <p className="mt-4 max-w-2xl text-sm text-ink-3">Emails sent today and a health score appear here once campaigns start sending. Health will be based on bounce and complaint rates from your own sends, not a prediction of inbox placement.</p>
 

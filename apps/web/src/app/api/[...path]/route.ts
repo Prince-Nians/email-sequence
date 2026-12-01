@@ -46,6 +46,10 @@ async function handler(req: NextRequest, ctx: { params: Promise<{ path: string[]
   const disposition = upstream.headers.get('content-disposition'); // file downloads (CSV export) keep their filename
   if (disposition) out.set('content-disposition', disposition);
   for (const cookie of upstream.headers.getSetCookie()) out.append('set-cookie', cookie);
+  // A redirect from the API (the end of a Google or Microsoft sign-in) must reach the browser with its destination. The API
+  // sets it, never a client, and it is only passed on for a 3xx answer.
+  const location = upstream.headers.get('location');
+  if (location && upstream.status >= 300 && upstream.status < 400) out.set('location', location);
   out.set('cache-control', 'no-store');
   return new Response(upstream.body, { status: upstream.status, headers: out });
 }

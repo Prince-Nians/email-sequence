@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newRule } from '@/features/leads/filter-model';
-import { addStep, countSteps, moveStep, newStep, removeStep, reorderStep, sendsRightAfter, uid, updateConfig, updateFilter, validate } from './model';
+import { addStep, countSteps, hasStepType, moveStep, newStep, removeStep, reorderStep, sendsRightAfter, uid, updateConfig, updateFilter, validate, whatsappMode } from './model';
 import { summarize } from './step-meta';
 
 const main = { parentId: null, lane: 'main' } as const;
@@ -113,7 +113,7 @@ describe('sequence model', () => {
   });
 
   it('validates WhatsApp and SMS steps and reports steps whose channel cannot send yet', () => {
-    expect(validate([newStep('whatsapp', 'w')]).map((i) => i.message)).toEqual(['Write the message.']);
+    expect(validate([newStep('whatsapp', 'w')]).map((i) => i.message)).toEqual(['Choose the template to send.']);
     expect(validate([newStep('sms', 's')]).map((i) => i.message)).toEqual(['Write the message.']);
     const filled = updateConfig([newStep('sms', 's')], 's', { message: 'Hi {{first_name|there}}' });
     expect(validate(filled)).toEqual([]);
@@ -121,6 +121,40 @@ describe('sequence model', () => {
     expect(blocked).toEqual([{ stepId: 's', message: 'SMS is not connected yet.' }]);
     // Other channels are not affected by another channel's message.
     expect(validate([newStep('wait', 'x')], { unconnected: { sms: 'nope' } })).toEqual([]);
+  });
+
+  it('validates a WhatsApp step by its mode: a template with sound variables, or plain text with a message', () => {
+    const base = newStep('whatsapp', 'w');
+    const msgs = (cfg: Record<string, string>) => validate(updateConfig([base], 'w', cfg)).map((i) => i.message);
+    expect(msgs({ templateName: 'start_chat' })).toEqual([]);
+    expect(msgs({ templateName: 'start_chat', variables: 'customer_name: {{first_name|there}}' })).toEqual([]);
+    expect(msgs({ templateName: 'start_chat', variables: 'oops' })[0]).toMatch(/not a variable/);
+    expect(msgs({ mode: 'text' })).toEqual(['Write the message.']);
+    expect(msgs({ mode: 'text', message: 'Hello' })).toEqual([]);
+    expect(msgs({ mode: 'text', templateName: '' , message: ' ' })).toEqual(['Write the message.']);
+  });
+
+  it('treats an older WhatsApp draft that holds only a message as plain text', () => {
+    expect(whatsappMode({ message: 'Hi there' })).toBe('text');
+    expect(whatsappMode({ message: '' })).toBe('template');
+    expect(whatsappMode({})).toBe('template');
+    expect(whatsappMode({ mode: 'template', message: 'left over' })).toBe('template');
+    expect(whatsappMode({ mode: 'text' })).toBe('text');
+    expect(validate(updateConfig([newStep('whatsapp', 'w')], 'w', { mode: '', message: 'Hi' }))).toEqual([]); // an old draft stays valid
+  });
+
+  it('summarises a WhatsApp step by its template or its text', () => {
+    const custom: never[] = [];
+    expect(summarize(updateConfig([newStep('whatsapp', 'w')], 'w', { templateName: 'start_chat' })[0]!, custom)).toBe('Template: start_chat');
+    expect(summarize(newStep('whatsapp', 'w'), custom)).toBe('No template yet');
+    expect(summarize(updateConfig([newStep('whatsapp', 'w')], 'w', { mode: 'text', message: 'Hello' })[0]!, custom)).toBe('Hello');
+  });
+
+  it('finds a step type anywhere in the sequence, including inside branches', () => {
+    const tree = addStep([newStep('condition', 'c')], { parentId: 'c', lane: 'no' }, 0, newStep('whatsapp', 'w'));
+    expect(hasStepType(tree, 'whatsapp')).toBe(true);
+    expect(hasStepType(tree, 'sms')).toBe(false);
+    expect(hasStepType([], 'whatsapp')).toBe(false);
   });
 
   it('reports an unconnected step even inside an if/else branch', () => {

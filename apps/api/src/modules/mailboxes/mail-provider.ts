@@ -4,8 +4,12 @@ import { createTransport } from 'nodemailer';
 import { isIP, Socket } from 'node:net';
 import type { MailSecurity, ProtocolCheck } from '@niansmail/shared';
 
-/** One server to check. `ip` is the address already vetted by resolveMailHost; `host` is kept only for the TLS name. */
-export interface VerifyTarget { host: string; ip: string; port: number; security: MailSecurity; username: string; password: string }
+/**
+ * One server to check. `ip` is the address already vetted by resolveMailHost; `host` is kept only for the TLS name.
+ * `password` is what proves the login: a password, or, when `oauth` is true, an access token from Google or Microsoft. Either
+ * way it is a secret, so it is masked out of anything shown or logged.
+ */
+export interface VerifyTarget { host: string; ip: string; port: number; security: MailSecurity; username: string; password: string; oauth?: boolean }
 export interface VerifyOptions {
   /** Require a certificate a normal browser would trust. Only off in development and tests. */
   strictTls: boolean;
@@ -59,7 +63,7 @@ export function sanitizeDetail(text: unknown, password: string): string | undefi
 interface ErrLike { code?: unknown; responseCode?: unknown; response?: unknown; responseText?: unknown; authenticationFailed?: unknown; message?: unknown }
 
 /** Turns a library error into something a person can act on. Never includes the password. */
-export function describeConnectionError(err: unknown, protocol: 'smtp' | 'imap', t: Pick<VerifyTarget, 'host' | 'port' | 'password'>): ProtocolCheck {
+export function describeConnectionError(err: unknown, protocol: 'smtp' | 'imap', t: Pick<VerifyTarget, 'host' | 'port' | 'password' | 'oauth'>): ProtocolCheck {
   const e = (err ?? {}) as ErrLike;
   const code = typeof e.code === 'string' ? e.code : '';
   const detail = sanitizeDetail(e.responseText ?? e.response ?? e.message, t.password);
@@ -71,7 +75,9 @@ export function describeConnectionError(err: unknown, protocol: 'smtp' | 'imap',
   const hay = `${code} ${msg}`;
 
   if (e.authenticationFailed === true || code === 'EAUTH' || (typeof e.responseCode === 'number' && [530, 534, 535].includes(e.responseCode))) {
-    return fail('The mail server did not accept the username and password. Gmail, Outlook and Yahoo need an app password, not your normal password.');
+    return fail(t.oauth
+      ? 'The mail server did not accept the sign-in. Connect the mailbox again. If it keeps failing, check that your account allows mail programs to sign in.'
+      : 'The mail server did not accept the username and password. Gmail, Outlook and Yahoo need an app password, not your normal password.');
   }
   if (CERT_CODES.has(code) || /self[- ]signed|unable to verify|unable to get (local )?issuer|certificate|altname|hostname\/ip does not match/i.test(hay)) {
     return fail(`${t.host} did not present a security certificate we can trust, so the connection was refused for your safety.`);
@@ -111,7 +117,7 @@ const overall = (o: VerifyOptions) => Math.round(o.timeoutMs * 1.5);
 const MAX_SMTP_REPLY = 64 * 1024;
 
 /** What a refused send means, by the SMTP command the server refused. Falls back to the connection wording. */
-export function describeSendError(err: unknown, t: Pick<VerifyTarget, 'host' | 'port' | 'password'>): ProtocolCheck {
+export function describeSendError(err: unknown, t: Pick<VerifyTarget, 'host' | 'port' | 'password' | 'oauth'>): ProtocolCheck {
   const e = (err ?? {}) as { command?: unknown; responseCode?: unknown; response?: unknown };
   const code = typeof e.responseCode === 'number' ? e.responseCode : 0;
   const command = typeof e.command === 'string' ? e.command : '';
@@ -131,7 +137,7 @@ export class SmtpImapProvider extends MailProvider {
   private transport(t: VerifyTarget, o: VerifyOptions, socket: Socket) {
     return createTransport({
       host: t.ip, port: t.port, secure: t.security === 'ssl', requireTLS: t.security === 'starttls', ignoreTLS: false, socket,
-      auth: { user: t.username, pass: t.password },
+      auth: t.oauth ? { type: 'OAuth2', user: t.username, accessToken: t.password } : { user: t.username, pass: t.password },
       tls: { servername: tlsName(t.host), rejectUnauthorized: o.strictTls, minVersion: 'TLSv1.2' },
       connectionTimeout: o.timeoutMs, greetingTimeout: o.timeoutMs, socketTimeout: o.timeoutMs, maxResponseSize: MAX_SMTP_REPLY,
       logger: false, disableFileAccess: true, disableUrlAccess: true,
@@ -177,7 +183,7 @@ export class SmtpImapProvider extends MailProvider {
   async verifyImap(t: VerifyTarget, o: VerifyOptions): Promise<ProtocolCheck> {
     const client = new ImapFlow({
       host: t.ip, port: t.port, secure: t.security === 'ssl', doSTARTTLS: t.security === 'starttls',
-      auth: { user: t.username, pass: t.password },
+      auth: t.oauth ? { user: t.username, accessToken: t.password } : { user: t.username, pass: t.password },
       servername: tlsName(t.host),
       tls: { rejectUnauthorized: o.strictTls, minVersion: 'TLSv1.2' },
       connectionTimeout: o.timeoutMs, greetingTimeout: o.timeoutMs, socketTimeout: o.timeoutMs,

@@ -1,3 +1,5 @@
+import { MAX_MAILBOXES_PER_WORKSPACE } from '@niansmail/shared';
+
 /** "5 minutes ago", "3 hours ago", "2 days ago". Older than a month falls back to the date. */
 export function relativeTime(iso: string | null, now: Date = new Date()): string {
   if (!iso) return 'Never';
@@ -21,4 +23,12 @@ export function checkRows(result: { smtp: { ok: boolean; message?: string; detai
     { key: 'smtp', label: 'Sending (SMTP)', ...result.smtp },
     { key: 'imap', label: 'Reading replies (IMAP)', ...result.imap },
   ];
+}
+
+/**
+ * Whether to offer "Connect another mailbox" next to a mailbox choice: only to people who may connect mailboxes, only once the
+ * list has loaded (never guessing while it is still loading), and not once the workspace is at its limit.
+ */
+export function canConnectAnother(canManage: boolean, count: number | undefined): boolean {
+  return canManage && count !== undefined && count < MAX_MAILBOXES_PER_WORKSPACE;
 }

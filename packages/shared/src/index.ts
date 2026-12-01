@@ -8,3 +8,4 @@ export * from './mailboxes';
 export * from './templates';
 export * from './campaigns';
 export * from './email-templates';
+export * from './channel-connections';
