@@ -31,3 +31,20 @@ export function describeTestResult(r: SendTestResult): TestResult {
   if (r.ok) return { ok: true, text: `Sent "${r.subject}" to ${r.to}. Check that inbox.` };
   return { ok: false, text: [r.message ?? 'The test email could not be sent.', r.detail ? `The server said: ${r.detail}` : ''].filter(Boolean).join(' ') };
 }
+
+/** A plain look at whether something could be an email address. The server applies the full rules; this only keeps the button off for an obviously unfinished box. */
+export const looksLikeEmail = (v: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+/** Test emails to the person's own address, the sending mailbox or a teammate need no confirmation; any other address does. */
+export function needsConfirmation(to: string, safe: string[]): boolean {
+  const t = to.trim().toLowerCase();
+  return !safe.some((s) => s.toLowerCase() === t);
+}
+
+/** Why the test cannot go to this address yet, or '' when it can. */
+export function recipientBlock(to: string, safe: string[], confirmed: boolean): string {
+  if (!to.trim()) return 'Enter the email address to send the test to.';
+  if (!looksLikeEmail(to)) return 'That does not look like an email address yet.';
+  if (needsConfirmation(to, safe) && !confirmed) return 'Tick the box to confirm this address is yours or the person agreed.';
+  return '';
+}

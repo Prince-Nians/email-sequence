@@ -17,10 +17,12 @@ import { BulkBar } from './bulk-bar';
 import { FilterBuilder } from './filter-builder';
 import { countRules, emptyGroup, toCondition, type UiGroup } from './filter-model';
 import { SaveSegmentDialog } from './save-segment-dialog';
-import { displayName, fmtDate, STATUS_TONE, statusLabel, type LeadDto } from './format';
+import { allColumns, isWebAddress, safeHref, visibleColumns, type LeadColumn, type SortKey } from './columns';
+import { ColumnsMenu } from './columns-menu';
+import { STATUS_TONE, statusLabel, type LeadDto } from './format';
 import { useLeadsWorkspace, useRemote } from './hooks';
+import { useHiddenColumns } from './use-hidden-columns';
 
-type SortKey = 'createdAt' | 'name' | 'company' | 'email';
 interface Page { data: LeadDto[]; meta: { nextCursor: string | null; total?: number } }
 const PAGE = 50;
 
@@ -33,6 +35,26 @@ function SortHead({ label, k, sort, dir, onSort, className }: { label: string; k
       </button>
     </th>
   );
+}
+
+const displayNameOf = (l: LeadDto) => [l.firstName, l.lastName].filter(Boolean).join(' ') || l.email;
+
+/** One cell. Text is cut short with the full value in the tooltip; web addresses are links only when they are ordinary http(s) addresses. */
+function Cell({ col, lead, members }: { col: LeadColumn; lead: LeadDto; members: { userId: string; name: string; email: string }[] }) {
+  const text = col.text(lead, { members });
+  const empty = <span className="text-ink-3">—</span>;
+  const base = 'px-4 py-3';
+  if (col.kind === 'name') {
+    return <td className={cn(base, 'sticky left-10 z-10 min-w-48 bg-inherit shadow-[1px_0_0_var(--color-line)]')}><Link href={`/leads/${lead.id}`} className="block max-w-64 truncate font-medium hover:text-brand-700" title={text}>{text}</Link></td>;
+  }
+  if (col.kind === 'status') return <td className={cn(base, 'whitespace-nowrap')}><Badge tone={STATUS_TONE[lead.status]}>{text}</Badge></td>;
+  if (col.kind === 'tags') return <td className={base}>{lead.tags.length ? <span className="flex max-w-64 flex-wrap gap-1">{lead.tags.map((t) => <Badge key={t}>{t}</Badge>)}</span> : empty}</td>;
+  if (col.kind === 'link' || (col.fields[0] === 'custom' && isWebAddress(text))) {
+    const href = safeHref(text);
+    const shown = text.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+    return <td className={cn(base, 'whitespace-nowrap')}>{!text ? empty : href ? <a href={href} target="_blank" rel="noopener noreferrer" title={text} className="block max-w-56 truncate text-brand-700 hover:underline">{shown}</a> : <span className="block max-w-56 truncate" title={text}>{text}</span>}</td>;
+  }
+  return <td className={cn(base, 'whitespace-nowrap text-ink-2')}>{text ? <span className="block max-w-64 truncate" title={text}>{text}</span> : empty}</td>;
 }
 
 export function LeadsTable({ initialListId, initialSegmentId, initialQuery }: { initialListId?: string; initialSegmentId?: string; initialQuery?: string }) {
@@ -53,6 +75,11 @@ export function LeadsTable({ initialListId, initialSegmentId, initialQuery }: { 
   const [savingSegment, setSavingSegment] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Every field is a column. Hiding some is remembered in this browser.
+  const [hidden, setHidden] = useHiddenColumns();
+  const everyColumn = useMemo(() => allColumns(meta.customFields), [meta.customFields]);
+  const columns = useMemo(() => visibleColumns(everyColumn, hidden), [everyColumn, hidden]);
 
   // Debounce the search box so every keystroke is not a request.
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -95,7 +122,7 @@ export function LeadsTable({ initialListId, initialSegmentId, initialQuery }: { 
     } catch (e) { setError((e as Error).message); } finally { setLoadingMore(false); }
   };
 
-  const onSort = (k: SortKey) => { if (k === sort) setDir((d) => (d === 'asc' ? 'desc' : 'asc')); else { setSort(k); setDir(k === 'createdAt' ? 'desc' : 'asc'); } clearSelection(); };
+  const onSort = (k: SortKey) => { if (k === sort) setDir((d) => (d === 'asc' ? 'desc' : 'asc')); else { setSort(k); setDir(k === 'createdAt' || k === 'lastActivity' ? 'desc' : 'asc'); } clearSelection(); };
   const clearSelection = () => { setSelected(new Set()); setAllMatching(false); };
   const clearFilters = () => { setQ(''); setApplied(''); setListId(''); setSegmentId(''); setFilterUi({ ...emptyGroup(), id: 'root' }); clearSelection(); };
   const afterChange = (message: string) => { setNotice(message); setError(null); clearSelection(); reload(); reloadMeta(); };
@@ -126,6 +153,7 @@ export function LeadsTable({ initialListId, initialSegmentId, initialQuery }: { 
         <Button variant={showFilters || ruleCount ? 'brand' : 'secondary'} onClick={() => setShowFilters((s) => !s)} aria-expanded={showFilters}>
           <Filter className="size-4" aria-hidden />Filters{ruleCount > 0 && <span className="rounded-full bg-white/25 px-1.5 text-xs">{ruleCount}</span>}
         </Button>
+        <ColumnsMenu columns={everyColumn} hidden={hidden} onChange={setHidden} />
         <div className="ml-auto flex flex-wrap gap-2">
           {canExport && <a href={exportHref} download className={buttonStyles({ variant: 'secondary' })}><Download className="size-4" aria-hidden />Export</a>}
           {canWrite && <Link href="/leads/import" className={buttonStyles({ variant: 'secondary' })}><Upload className="size-4" aria-hidden />Import CSV</Link>}
@@ -167,27 +195,21 @@ export function LeadsTable({ initialListId, initialSegmentId, initialQuery }: { 
                 action={canWrite ? <div className="flex gap-2"><Link href="/leads/import" className={buttonStyles({ size: 'sm' })}>Import CSV</Link><Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add a lead</Button></div> : undefined} />
         ) : (
           <div className="overflow-x-auto">
-            <table className={cn('w-full min-w-[760px] border-collapse text-sm transition-opacity', loading && 'opacity-60')}>
+            <table className={cn('w-full min-w-max border-collapse text-sm transition-opacity', loading && 'opacity-60')}>
               <caption className="sr-only">Leads</caption>
               <thead className="border-b border-line bg-canvas">
-                <tr>
-                  <th scope="col" className="w-10 px-4 py-2.5"><input type="checkbox" aria-label="Select all leads on this page" checked={pageAllSelected} onChange={toggleAll} disabled={!canWrite} className="size-4 accent-[var(--color-brand-600)]" /></th>
-                  <SortHead label="Name" k="name" sort={sort} dir={dir} onSort={onSort} />
-                  <SortHead label="Company" k="company" sort={sort} dir={dir} onSort={onSort} />
-                  <th scope="col" className="px-4 py-2.5 text-left text-xs font-medium text-ink-3">Status</th>
-                  <th scope="col" className="px-4 py-2.5 text-left text-xs font-medium text-ink-3">Tags</th>
-                  <SortHead label="Added" k="createdAt" sort={sort} dir={dir} onSort={onSort} />
+                <tr className="bg-canvas">
+                  <th scope="col" className="sticky left-0 z-10 w-10 bg-inherit px-4 py-2.5"><input type="checkbox" aria-label="Select all leads on this page" checked={pageAllSelected} onChange={toggleAll} disabled={!canWrite} className="size-4 accent-[var(--color-brand-600)]" /></th>
+                  {columns.map((c) => c.sort
+                    ? <SortHead key={c.id} label={c.label} k={c.sort} sort={sort} dir={dir} onSort={onSort} className={cn('whitespace-nowrap', c.id === 'name' && 'sticky left-10 z-10 min-w-48 bg-inherit shadow-[1px_0_0_var(--color-line)]')} />
+                    : <th key={c.id} scope="col" className="whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-ink-3">{c.label}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {leads.map((l) => (
-                  <tr key={l.id} className={cn('transition-colors hover:bg-canvas', selected.has(l.id) && 'bg-brand-50/50')}>
-                    <td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${displayName(l)}`} checked={selected.has(l.id)} onChange={() => toggle(l.id)} disabled={!canWrite} className="size-4 accent-[var(--color-brand-600)]" /></td>
-                    <td className="px-4 py-3"><Link href={`/leads/${l.id}`} className="block font-medium hover:text-brand-700">{displayName(l)}</Link>{(l.firstName || l.lastName) && <span className="block text-ink-2">{l.email}</span>}</td>
-                    <td className="px-4 py-3"><span className="block">{l.company ?? <span className="text-ink-3">—</span>}</span>{l.jobTitle && <span className="block text-ink-2">{l.jobTitle}</span>}</td>
-                    <td className="px-4 py-3"><Badge tone={STATUS_TONE[l.status]}>{statusLabel(l.status)}</Badge></td>
-                    <td className="px-4 py-3"><span className="flex flex-wrap gap-1">{l.tags.slice(0, 2).map((t) => <Badge key={t}>{t}</Badge>)}{l.tags.length > 2 && <Badge>+{l.tags.length - 2}</Badge>}</span></td>
-                    <td className="whitespace-nowrap px-4 py-3 text-ink-2">{fmtDate(l.createdAt)}</td>
+                  <tr key={l.id} className={cn('transition-colors', selected.has(l.id) ? 'bg-brand-50' : 'bg-surface hover:bg-canvas')}>
+                    <td className="sticky left-0 z-10 bg-inherit px-4 py-3"><input type="checkbox" aria-label={`Select ${displayNameOf(l)}`} checked={selected.has(l.id)} onChange={() => toggle(l.id)} disabled={!canWrite} className="size-4 accent-[var(--color-brand-600)]" /></td>
+                    {columns.map((c) => <Cell key={c.id} col={c} lead={l} members={meta.members} />)}
                   </tr>
                 ))}
               </tbody>

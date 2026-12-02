@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Label, Select } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { useRemote } from '@/features/leads/hooks';
 import type { TestResult } from '@/features/sequence/builder';
 import { api } from '@/lib/api';
@@ -17,7 +18,13 @@ export interface TestSetup {
   sender: MailboxDto | undefined;
   to: string;
   setTo: (v: string) => void;
+  /** Addresses that need no confirmation: you, the sending mailbox and teammates. They are offered as suggestions; any address can be typed. */
   toOptions: { value: string; label: string }[];
+  needsConfirm: boolean;
+  confirmed: boolean;
+  setConfirmed: (v: boolean) => void;
+  /** Why the address cannot be used yet, or '' when it can. */
+  recipientReason: string;
   leadId: string;
   setLeadId: (v: string) => void;
   busy: string | null;
@@ -60,7 +67,7 @@ export function MailboxPicker({ mailboxes, mailboxId, onChange, sender, onConnec
 /** Send every email step of the sequence as a real test message, to yourself, through the chosen mailbox. */
 export function TestPanel({ t }: { t: TestSetup }) {
   const { data: leads } = useRemote<LeadDto[]>(`test-leads:${t.workspaceId}`, () => api<LeadDto[]>(`/workspaces/${t.workspaceId}/leads?limit=20&sort=createdAt&dir=desc`));
-  const disabled = t.blockedReason !== '' || t.busy !== null || t.emails.length === 0;
+  const disabled = t.blockedReason !== '' || t.recipientReason !== '' || t.busy !== null || t.emails.length === 0;
   return (
     <div className="grid gap-3 rounded-lg border border-line bg-canvas p-4">
       <div>
@@ -70,9 +77,8 @@ export function TestPanel({ t }: { t: TestSetup }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <Label htmlFor="test-to">Send to</Label>
-          <Select id="test-to" value={t.to} onChange={(e) => t.setTo(e.target.value)}>
-            {t.toOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </Select>
+          <Input id="test-to" type="email" list="test-to-options" value={t.to} onChange={(e) => t.setTo(e.target.value)} placeholder="name@example.com" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+          <datalist id="test-to-options">{t.toOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</datalist>
         </div>
         <div>
           <Label htmlFor="test-lead">Fill in details from</Label>
@@ -82,11 +88,18 @@ export function TestPanel({ t }: { t: TestSetup }) {
           </Select>
         </div>
       </div>
+      {t.needsConfirm && (
+        <label className="flex items-start gap-2 text-sm text-ink-2">
+          <input type="checkbox" checked={t.confirmed} onChange={(e) => t.setConfirmed(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand-600)]" />
+          <span>This address is mine, or the person agreed to get this test.</span>
+        </label>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" disabled={disabled} onClick={t.sendAll}>
           {t.busy ? 'Sending…' : t.emails.length === 0 ? 'No email steps yet' : `Send ${t.emails.length === 1 ? 'the email' : `all ${t.emails.length} emails`} as a test`}
         </Button>
         {t.blockedReason ? <span className="text-sm text-ink-2">{t.blockedReason}</span>
+          : t.recipientReason ? <span className="text-sm text-ink-2">{t.recipientReason}</span>
           : t.sender && <span className="text-xs text-ink-3">Through {t.sender.email}</span>}
       </div>
       {t.emails.some((e) => t.results[e.id]) && (

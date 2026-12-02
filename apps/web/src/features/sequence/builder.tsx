@@ -50,10 +50,15 @@ export interface TemplatesApi { options: TemplateOption[]; saveAs: (step: Step) 
 
 export interface TestResult { ok: boolean; text: string }
 export interface TestApi {
-  /** False when there is no mailbox that can send, with `reason` saying why. */
+  /** False when the test cannot be sent yet, with `reason` saying why. */
   enabled: boolean;
   reason: string;
   to: string;
+  setTo: (v: string) => void;
+  /** The address is not the person's own, the mailbox's or a teammate's, so they must confirm it is theirs or that its owner agreed. */
+  needsConfirm: boolean;
+  confirmed: boolean;
+  setConfirmed: (v: boolean) => void;
   from: string;
   busy: string | null;
   results: Record<string, TestResult>;
@@ -175,14 +180,27 @@ function StepFields({ step, ctx }: { step: Step; ctx: Ctx }) {
             <p className="mt-1.5 text-xs text-ink-3">Variables like {'{{first_name|there}}'} need a fallback after the bar, or the email will not send.</p>
           </div>
           {ctx.test && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-canvas p-3">
-              <Button type="button" size="sm" variant="secondary" disabled={!ctx.test.enabled || ctx.test.busy !== null} onClick={() => ctx.test!.send(step)}>
-                {ctx.test.busy === step.id ? 'Sending…' : 'Send test email'}
-              </Button>
-              <span className="text-xs text-ink-3">{ctx.test.enabled ? `Goes to ${ctx.test.to} from ${ctx.test.from}. Waits and conditions are skipped.` : ctx.test.reason}</span>
-              {ctx.test.results[step.id] && (
-                <p role="status" className={cn('w-full text-sm', ctx.test.results[step.id]!.ok ? 'text-ok' : 'text-danger')}>{ctx.test.results[step.id]!.text}</p>
+            <div className="grid gap-3 rounded-lg bg-canvas p-3">
+              <p className="text-sm font-medium">Send a test email</p>
+              <div className="max-w-sm">
+                <Label htmlFor={fid('to')}>Send to</Label>
+                <Input id={fid('to')} type="email" value={ctx.test.to} onChange={(e) => ctx.test!.setTo(e.target.value)} placeholder="name@example.com" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+              </div>
+              {ctx.test.needsConfirm && (
+                <label className="flex items-start gap-2 text-sm text-ink-2">
+                  <input type="checkbox" checked={ctx.test.confirmed} onChange={(e) => ctx.test!.setConfirmed(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand-600)]" />
+                  <span>This address is mine, or the person agreed to get this test.</span>
+                </label>
               )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Button type="button" size="sm" variant="secondary" disabled={!ctx.test.enabled || ctx.test.busy !== null} onClick={() => ctx.test!.send(step)}>
+                  {ctx.test.busy === step.id ? 'Sending…' : 'Send test email'}
+                </Button>
+                <span className="text-xs text-ink-3">{ctx.test.enabled ? `Goes from ${ctx.test.from}. Waits and conditions are skipped, and the email is marked as a test.` : ctx.test.reason}</span>
+                {ctx.test.results[step.id] && (
+                  <p role="status" className={cn('w-full text-sm', ctx.test.results[step.id]!.ok ? 'text-ok' : 'text-danger')}>{ctx.test.results[step.id]!.text}</p>
+                )}
+              </div>
             </div>
           )}
         </div>

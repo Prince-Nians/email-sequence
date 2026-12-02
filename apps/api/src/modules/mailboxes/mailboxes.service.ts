@@ -350,13 +350,16 @@ export class MailboxesService {
   // ---- sending a test email ----
 
   /**
-   * Test emails go only to the mailbox's own address or to a person in this workspace, so this cannot be used to send mail
-   * to strangers from someone's account. They are labelled as tests and skip waits, conditions and tracking.
+   * Who a test email may go to. The mailbox's own address and people in this workspace need nothing more. Any other address needs the
+   * person to confirm it is theirs or that its owner agreed to get a test, and is limited more tightly (see sendTest). Anything
+   * sent is labelled as a test and carries a footer saying so.
    */
-  private async assertTestRecipient(workspaceId: string, mailbox: Mailbox, to: string): Promise<void> {
-    if (to === mailbox.email) return;
+  private async testRecipientKind(workspaceId: string, mailbox: Mailbox, to: string, confirmed: boolean | undefined): Promise<'own' | 'outside'> {
+    if (to === mailbox.email) return 'own';
     const member = await this.prisma.workspaceMember.findFirst({ where: { workspaceId, user: { email: to } }, select: { id: true } });
-    if (!member) throw new BadRequestException('Test emails can only be sent to this mailbox itself or to someone in this workspace. Use your own address.');
+    if (member) return 'own';
+    if (confirmed === true) return 'outside';
+    throw new BadRequestException('To send a test to another address, tick the box to confirm the address is yours or that the person agreed to receive it.');
   }
 
   private leadForTest(workspaceId: string, leadId?: string): Promise<TemplateLead> { return loadTemplateLead(this.prisma, workspaceId, leadId); }
@@ -364,11 +367,16 @@ export class MailboxesService {
   async sendTest(workspaceId: string, actor: Actor, id: string, input: SendTestInput): Promise<SendTestResult> {
     const m = await this.find(workspaceId, id);
     if (m.pausedAt) throw new ConflictException('This mailbox is paused. Resume it before sending.');
-    await this.assertTestRecipient(workspaceId, m, input.to);
+    const kind = await this.testRecipientKind(workspaceId, m, input.to, input.confirmed);
     const user = await this.prisma.user.findUnique({ where: { id: actor.userId }, select: { emailVerifiedAt: true } });
     if (!user?.emailVerifiedAt) throw new ForbiddenException('Verify your email address before sending from a mailbox. The link was sent when you signed up.');
     this.limiter.check(`mailbox-test-send:user:${actor.userId}`, 30, 3_600_000);
     this.limiter.check(`mailbox-test-send:mailbox:${id}`, 60, 3_600_000);
+    // A message to someone outside the workspace is limited harder: 3 an hour to one address and 20 an hour for the workspace.
+    if (kind === 'outside') {
+      this.limiter.check(`mailbox-test-outside:ws:${workspaceId}`, 20, 3_600_000);
+      this.limiter.check(`mailbox-test-outside:to:${input.to}`, 3, 3_600_000);
+    }
 
     const lead = await this.leadForTest(workspaceId, input.leadId);
     const subject = renderTemplate(input.subject, lead);
@@ -393,13 +401,13 @@ export class MailboxesService {
       { ...smtp, ip, password: auth.secret, oauth: auth.oauth },
       {
         from: { name: m.fromName, address: m.email }, to: input.to, subject: label,
-        text: `${body.text}\n\n--\nThis is a test message from NiansMail. It was sent only to you, and waits, conditions and tracking were skipped.`,
+        text: `${body.text}\n\n--\nThis is a test message from NiansMail. Waits, conditions and tracking were skipped.`,
         headers: { 'X-NiansMail-Test': '1' },
       },
       { strictTls: !relaxed, timeoutMs: this.policy.timeoutMs },
     ));
     this.record('send', workspaceId, actor, smtp, result.ok);
-    await this.audit.log({ workspaceId, actorUserId: actor.userId, action: result.ok ? 'mailbox.test_sent' : 'mailbox.test_failed', targetType: 'mailbox', targetId: id, ip: actor.ip });
+    await this.audit.log({ workspaceId, actorUserId: actor.userId, action: result.ok ? 'mailbox.test_sent' : 'mailbox.test_failed', targetType: 'mailbox', targetId: id, ip: actor.ip, metadata: { toOutside: kind === 'outside' } });
     return { ...base, ...result };
   }
 

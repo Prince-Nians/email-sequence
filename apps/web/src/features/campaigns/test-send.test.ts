@@ -1,7 +1,7 @@
 import type { MailboxDto } from '@niansmail/shared';
 import { describe, expect, it } from 'vitest';
 import { newStep, type Step } from '@/features/sequence/model';
-import { describeTestResult, emailStepsInOrder, senderFor, testBlockReason } from './test-send';
+import { describeTestResult, emailStepsInOrder, looksLikeEmail, needsConfirmation, recipientBlock, senderFor, testBlockReason } from './test-send';
 
 const mb = (id: string, status: MailboxDto['status']) => ({ id, email: `${id}@example.test`, status } as MailboxDto);
 const withBranches = (): Step[] => {
@@ -44,3 +44,33 @@ describe('result wording', () => {
     expect(describeTestResult({ ok: false, to: 'a', subject: 's' }).text).toBe('The test email could not be sent.');
   });
 });
+
+describe('who a test can go to', () => {
+  const safe = ['me@example.com', 'Team.Mate@Example.com', 'sender@brand.example'];
+
+  it('needs no confirmation for your own address, a teammate or the sending mailbox, in any letter case', () => {
+    expect(needsConfirmation('me@example.com', safe)).toBe(false);
+    expect(needsConfirmation(' TEAM.mate@example.com ', safe)).toBe(false);
+    expect(needsConfirmation('sender@brand.example', safe)).toBe(false);
+  });
+
+  it('needs confirmation for any other address', () => {
+    expect(needsConfirmation('prince@nians.example', safe)).toBe(true);
+    expect(needsConfirmation('me@example.com.evil.example', safe)).toBe(true);
+    expect(needsConfirmation('', safe)).toBe(true);
+  });
+
+  it('says what is missing: an address, a finished address, or the confirmation', () => {
+    expect(recipientBlock('', safe, false)).toMatch(/Enter the email address/);
+    expect(recipientBlock('prince@', safe, true)).toMatch(/does not look like an email address/);
+    expect(recipientBlock('prince@nians.example', safe, false)).toMatch(/Tick the box/);
+    expect(recipientBlock('prince@nians.example', safe, true)).toBe('');
+    expect(recipientBlock('me@example.com', safe, false)).toBe(''); // your own address needs no tick
+  });
+
+  it('only calls something an address when it has text, an @ and a dotted domain', () => {
+    for (const ok of ['a@b.co', ' a@b.co ', 'first.last@sub.example.com']) expect(looksLikeEmail(ok), ok).toBe(true);
+    for (const no of ['', 'a', 'a@b', '@b.co', 'a@.co', 'a b@c.co', 'a@b c.co']) expect(looksLikeEmail(no), no).toBe(false);
+  });
+});
+

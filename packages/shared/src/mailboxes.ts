@@ -91,6 +91,8 @@ export const sendTestSchema = z.object({
   subject: z.string({ required_error: 'Enter a subject.' }).trim().min(1, 'Enter a subject.').max(300, 'Use 300 characters or fewer.').regex(noControlChars, CONTROL_CHARS_MESSAGE),
   body: z.string({ required_error: 'Write the email body.' }).min(1, 'Write the email body.').max(20_000, 'Use 20,000 characters or fewer.').refine((v) => !v.includes('\u0000'), CONTROL_CHARS_MESSAGE),
   leadId: z.string().uuid().optional(),
+  /** Needed to send to an address that is not the mailbox's own or a teammate's: the person confirms it is theirs or that its owner agreed. */
+  confirmed: z.boolean().optional(),
 });
 export type SendTestInput = z.infer<typeof sendTestSchema>;
 export interface SendTestResult { ok: boolean; to: string; subject: string; messageId?: string; message?: string; detail?: string }

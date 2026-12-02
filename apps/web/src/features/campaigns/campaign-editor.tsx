@@ -29,7 +29,7 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { CampaignLeads } from './campaign-leads';
 import { MailboxPicker, TestPanel, type TestSetup } from './test-panel';
-import { describeTestResult, emailStepsInOrder, senderFor, testBlockReason } from './test-send';
+import { describeTestResult, emailStepsInOrder, needsConfirmation, recipientBlock, senderFor, testBlockReason } from './test-send';
 
 const TABS = [
   { id: 'sequence', label: 'Sequence', note: '' },
@@ -101,6 +101,9 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
   const sender = senderFor(mailboxes, mailboxId);
   const blockedReason = testBlockReason(mailboxes, sender);
   const [testTo, setTestTo] = useState(user.email);
+  const [testConfirmed, setTestConfirmed] = useState(false);
+  /** A new address needs its own confirmation: the tick never carries over from the one before. */
+  const changeTestTo = (v: string) => { setTestTo(v); setTestConfirmed(false); };
   const [testLeadId, setTestLeadId] = useState('');
   const [testBusy, setTestBusy] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
@@ -112,7 +115,7 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
       let result: TestResult;
       try {
         const r = await api<SendTestResult>(`/workspaces/${ws.id}/mailboxes/${sender.id}/send-test`, {
-          body: { to: testTo, subject: step.config.subject ?? '', body: step.config.body ?? '', leadId: testLeadId || undefined },
+          body: { to: testTo.trim(), subject: step.config.subject ?? '', body: step.config.body ?? '', leadId: testLeadId || undefined, confirmed: testNeedsConfirm ? true : undefined },
         });
         result = describeTestResult(r);
       } catch (e) { result = { ok: false, text: errorText(e) }; }
@@ -153,10 +156,6 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
 
   const emails = useMemo(() => emailStepsInOrder(steps), [steps]);
   const emailLabel = (step: Step, i: number) => `Email ${i + 1}${step.config.subject ? `: ${step.config.subject}` : ''}`.slice(0, 80);
-  const testApi: TestApi = {
-    enabled: blockedReason === '', reason: blockedReason, to: testTo, from: sender?.email ?? '', busy: testBusy, results: testResults,
-    send: (step) => void runTest([step]),
-  };
   const toOptions = useMemo(() => {
     const seen = new Set<string>();
     const opts: { value: string; label: string }[] = [];
@@ -166,8 +165,16 @@ export function CampaignEditor({ initial }: { initial?: CampaignDto }) {
     if (sender) add(sender.email, `${sender.email} (the sending mailbox)`);
     return opts;
   }, [user.email, meta.members, sender]);
+  const safeRecipients = useMemo(() => toOptions.map((o) => o.value), [toOptions]);
+  const testNeedsConfirm = needsConfirmation(testTo, safeRecipients);
+  const recipientReason = recipientBlock(testTo, safeRecipients, testConfirmed);
+  const testApi: TestApi = {
+    enabled: blockedReason === '' && recipientReason === '', reason: blockedReason || recipientReason, to: testTo, setTo: changeTestTo, from: sender?.email ?? '',
+    needsConfirm: testNeedsConfirm, confirmed: testConfirmed, setConfirmed: setTestConfirmed, busy: testBusy, results: testResults,
+    send: (step) => void runTest([step]),
+  };
   const testSetup: TestSetup = {
-    blockedReason, sender, to: testTo, setTo: setTestTo, toOptions, leadId: testLeadId, setLeadId: setTestLeadId, busy: testBusy, results: testResults,
+    blockedReason, sender, to: testTo, setTo: changeTestTo, toOptions, needsConfirm: testNeedsConfirm, confirmed: testConfirmed, setConfirmed: setTestConfirmed, recipientReason, leadId: testLeadId, setLeadId: setTestLeadId, busy: testBusy, results: testResults,
     emails: emails.map((s, i) => ({ id: s.id, label: emailLabel(s, i) })), sendAll: () => void runTest(emails), workspaceId: ws.id,
   };
 

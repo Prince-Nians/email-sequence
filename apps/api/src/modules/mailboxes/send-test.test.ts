@@ -78,21 +78,47 @@ describe('sending a test email through a mailbox', () => {
     expect(smtp.messages).toHaveLength(0);
   });
 
-  it('only sends to the mailbox itself or to people in the workspace', async () => {
+  it('sends to the mailbox itself and to people in the workspace freely, and to anyone else only once the person confirms', async () => {
     const owner = await workspaceFor(t);
     const m = await connect(owner);
     const teammate = await memberOf(t, owner, 'member');
-    await send(owner, m.id, { to: 'stranger@elsewhere.example' }).expect(400);
+    // Without the confirmation, an outside address is refused, in words that say what to do.
+    const refused = await send(owner, m.id, { to: 'stranger@elsewhere.example' }).expect(400);
+    expect(refused.body.error.message).toMatch(/tick the box to confirm/);
     await send(owner, m.id, { to: 'Someone.Else@Example.com' }).expect(400);
+    await send(owner, m.id, { to: 'stranger@elsewhere.example', confirmed: false }).expect(400);
     expect(smtp.messages).toHaveLength(0);
 
     await send(owner, m.id, { to: teammate.user.email }).expect(200);
     await send(owner, m.id, { to: USER }).expect(200);
     expect(smtp.messages.map((x) => x.envelopeTo[0])).toEqual([teammate.user.email, USER]);
 
-    // A person from another workspace is a stranger here, even though they have an account.
+    // With it, any single address works, in any letter case; a person from another workspace is just another outside address.
     const other = await workspaceFor(t, 'Elsewhere');
-    await send(owner, m.id, { to: other.user.email }).expect(400);
+    await send(owner, m.id, { to: other.user.email, confirmed: true }).expect(200);
+    await send(owner, m.id, { to: 'Prince@Nians.example', confirmed: true }).expect(200);
+    expect(smtp.messages.at(-1)!.envelopeTo).toEqual(['prince@nians.example']);
+    const msg = parseMessage(smtp.messages.at(-1)!.raw);
+    expect(msg.subject).toMatch(/^\[Test\] /);
+    expect(msg.headers['x-niansmail-test']).toBe('1');
+    expect(msg.text).toMatch(/This is a test message from NiansMail/);
+    expect(msg.text).not.toMatch(/sent only to you/);
+  });
+
+  it('limits outside addresses to 3 an hour each and 20 an hour for the workspace, and records them without the address', async () => {
+    const w = await workspaceFor(t);
+    const m = await connect(w);
+    for (let i = 0; i < 3; i++) await send(w, m.id, { to: 'same@elsewhere.example', confirmed: true }).expect(200);
+    const fourth = await send(w, m.id, { to: 'same@elsewhere.example', confirmed: true }).expect(429);
+    expect(fourth.body.error.code).toBe('RATE_LIMITED');
+    // The refused fourth attempt counted too: 4 of the workspace's 20.
+    for (let i = 0; i < 16; i++) await send(w, m.id, { to: `person${i}@elsewhere.example`, confirmed: true }).expect(200);
+    await send(w, m.id, { to: 'one-more@elsewhere.example', confirmed: true }).expect(429);
+    // Your own address and teammates are not counted against the outside limits.
+    await send(w, m.id, { to: w.user.email }).expect(200);
+    const rows = await t.prisma.$queryRawUnsafe<{ t: string }[]>(`SELECT row_to_json(a)::text AS t FROM audit_logs a WHERE action LIKE 'mailbox.test%'`);
+    expect(rows.map((r) => r.t).join('\n')).not.toContain('elsewhere.example');
+    expect(rows.some((r) => r.t.includes('"toOutside": true') || r.t.includes('"toOutside":true'))).toBe(true);
   });
 
   it('refuses control characters in the subject, so a header cannot be added', async () => {
